@@ -43,7 +43,7 @@ it("reads a purchase order without filling gaps", async () => {
   answer = { number: "PO-9", date: "2027-02-31x", lines: [{ name: "ST100", quoted: "Q1", qty: 5, price: 990.5 }, { name: "Stand", quoted: "Q7", qty: 1.5, price: -4 }], total: null, advance: 130, delivery_days: 28, warranty_months: null, installation: null, freight: "included" };
   const { data } = await c.call("sales", "POST", `quotes/${q}/po/read`, { text: "PO-9 for five ST100 machines" });
   assert.deepEqual([data.po_on, data.total, data.terms], [null, null, { delivery_days: 28, freight: "included" }]);
-  assert.deepEqual(data.lines, [{ at: 0, name: "ST100", qty: 5, price: 99050 }, { at: null, name: "Stand", qty: null, price: null }]);
+  assert.deepEqual(data.lines, [{ at: 0, name: "ST100", qty: 5, price: 99050 }, { at: null, name: "Stand", qty: 1.5, price: null }]);
   assert.equal((await c.call("sales", "GET", `quotes/${q}/po`)).data.po, null); // reading saves nothing
   const form = new FormData(); form.set("file", new File(["%PDF-1.4 x"], "po.pdf", { type: "application/pdf" }));
   assert.equal((await c.call("sales", "POST", `quotes/${q}/po/read`, form)).status, 200);

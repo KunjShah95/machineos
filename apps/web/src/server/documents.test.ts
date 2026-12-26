@@ -123,7 +123,7 @@ it("downloads both reports as Excel, PDF and CSV", async () => {
       keep(`${report}.${format}`, r.bytes);
       if (format !== "xlsx") continue;
       const files = unzipSync(new Uint8Array(r.bytes)), sheets = Object.keys(files).filter((f) => f.includes("worksheets/"));
-      assert.equal(sheets.length, report === "accounts" ? 4 : 6);
+      assert.equal(sheets.length, report === "accounts" ? 5 : 6);
       const all = sheets.map((f) => strFromU8(files[f])).join("");
       if (report === "accounts") assert.ok(all.includes("=PW-9") && !all.includes("<f>"));
       else assert.ok(all.includes("&amp; Sons"));

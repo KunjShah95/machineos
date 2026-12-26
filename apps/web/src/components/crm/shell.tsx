@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
-import { AddressBook, BellRinging, CalendarCheck, ChatsCircle, CurrencyInr, Factory, FileText, GearSix, House, Kanban, Megaphone, Package, Plus, SidebarSimple, UserPlus, UsersThree, Wrench } from "@phosphor-icons/react";
+import { AddressBook, BellRinging, CalendarCheck, ChatsCircle, CurrencyInr, Factory, FileText, GearSix, House, Kanban, Megaphone, Package, Plus, QrCode, SidebarSimple, Storefront, UserPlus, UsersThree, Wrench } from "@phosphor-icons/react";
 import { useHas, useMe, viewable, api, roles, useApi, useOverview, useView, type Me, type Role } from "@/lib/crm";
 import type { Part } from "@/lib/features";
 import { useLang, useT } from "@/lib/i18n";
 import { drafts, useKeptScroll } from "@/lib/keep";
 import { useStored } from "@/lib/stored";
+import { FindDialog } from "../business/factory";
 import { Dialog, field, primary, Problem } from "./parts";
 import { LanguagePicker } from "./language";
 import { NoticePopups } from "./notices";
@@ -22,14 +23,14 @@ const admins: Role[] = ["admin"];
 const menu = [
   ["/dashboard", "Today", House, everyone], ["/inbox", "Chats", ChatsCircle, everyone], ["/tasks", "Tasks", Kanban, everyone],
   ["/customers", "Customers", AddressBook, ["admin", "sales", "service"] as Role[]],
-  ["/money", "Money", CurrencyInr, ["admin", "accounts"] as Role[]], ["/quotes", "Quotations", FileText, ["admin", "sales", "accounts"] as Role[]], ["/reminders", "Reminders", BellRinging, ["admin", "sales", "accounts"] as Role[]],
-  ["/orders", "Orders", Factory, ["admin", "sales", "service", "accounts"] as Role[]], ["/stock", "Stock", Package, ["admin", "accounts"] as Role[]], ["/machines", "Machines", Wrench, ["admin", "sales", "service"] as Role[]],
+  ["/money", "Money", CurrencyInr, ["admin", "accounts"] as Role[]], ["/quotes", "Quotations", FileText, ["admin", "sales", "accounts"] as Role[]], ["/sales", "Direct sales", Storefront, ["admin", "sales", "accounts"] as Role[]], ["/reminders", "Reminders", BellRinging, ["admin", "sales", "accounts"] as Role[]],
+  ["/orders", "Orders", Factory, ["admin", "sales", "service", "accounts"] as Role[]], ["/factory", "Factory", QrCode, ["admin", "sales", "service", "accounts"] as Role[]], ["/stock", "Stock", Package, ["admin", "accounts"] as Role[]], ["/machines", "Machines", Wrench, ["admin", "sales", "service"] as Role[]],
   ["/attendance", "Attendance", CalendarCheck, ["admin", "accounts"] as Role[]],
   ["/marketing", "Marketing", Megaphone, ["admin", "marketing"] as Role[]],
   ["/team", "Team", UsersThree, admins], ["/settings", "Settings", GearSix, everyone],
 ] as const;
 /** Menu entries that belong to a part a company can switch off. */
-const partFor: Record<string, Part> = { "/money": "money", "/quotes": "quotes", "/reminders": "reminders", "/attendance": "attendance", "/marketing": "marketing", "/orders": "orders", "/stock": "stock", "/machines": "service" };
+const partFor: Record<string, Part> = { "/money": "money", "/quotes": "quotes", "/reminders": "reminders", "/attendance": "attendance", "/marketing": "marketing", "/orders": "orders", "/factory": "orders", "/sales": "money", "/stock": "stock", "/machines": "service" };
 
 export async function signOut() {
   await api("auth/logout", "POST").catch(() => {});
@@ -58,6 +59,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [slim, setSlim] = useStored("sidebar-slim", false);
   const [adding, setAdding] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const router = useRouter();
   const { view, canSwitch, setView } = useView();
   const sells = view === "admin" || view === "sales";
@@ -85,7 +87,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <Suspense fallback={null}><TrackVisits /></Suspense>
       <aside style={{ viewTransitionName: "app-side" }} className={`hidden shrink-0 flex-col p-3 lg:flex ${slim ? "w-19" : "w-64"}`}>
         <div className={`flex items-center gap-2.5 ${slim ? "flex-col" : "pl-1"}`}>
-          <span aria-hidden="true" className="figure-lead grid size-10 shrink-0 place-items-center rounded-label text-lg font-bold text-white outline-offset-[-4px]!">{[...(me?.company ?? "M")][0]}</span>
+          <span aria-hidden="true" className="day-sheet grid size-10 shrink-0 place-items-center rounded-label text-lg font-bold text-white">{[...(me?.company ?? "M")][0]}</span>
           {!slim && <p className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">{me?.company ?? "MachineOS"}</strong><span className="text-sm text-ink-soft">MachineOS</span></p>}
           <button type="button" aria-expanded={!slim} aria-label={t(slim ? "Open sidebar" : "Close sidebar")} title={t(slim ? "Open sidebar" : "Close sidebar")} onClick={() => setSlim(!slim)} className="grid size-11 shrink-0 place-items-center rounded-label text-ink-soft hover:bg-cloth-deep hover:text-ink"><SidebarSimple size={21} /></button>
         </div>
@@ -116,6 +118,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </nav>
       <Toaster />
       <NoticePopups />
+      {scanning && <FindDialog onClose={() => setScanning(false)} />}
       {adding && (
         <Dialog title={t("Add new")} onClose={() => setAdding(false)}>
           <div className="grid gap-3">
@@ -123,6 +126,8 @@ export function Shell({ children }: { children: ReactNode }) {
             <Link href="/inbox?new=1" onClick={() => setAdding(false)} transitionTypes={["nav-forward"]} className={choice}><UsersThree size={28} className="text-thread" aria-hidden="true" />{t("Team chat or group")}</Link>
             {sells && <Link href="/customers?add=1" onClick={() => setAdding(false)} transitionTypes={["nav-forward"]} className={choice}><UserPlus size={28} className="text-thread" aria-hidden="true" />{t("Customer")}</Link>}
             {sells && has("quotes") && <Link href="/quotes?q=new" onClick={() => setAdding(false)} transitionTypes={["nav-forward"]} className={choice}><FileText size={28} className="text-thread" aria-hidden="true" />{t("Quotation")}</Link>}
+            {(sells || view === "accounts") && has("money") && <Link href="/sales?s=new" onClick={() => setAdding(false)} transitionTypes={["nav-forward"]} className={choice}><Storefront size={28} className="text-thread" aria-hidden="true" />{t("Direct sale")}</Link>}
+            {has("orders") && view !== "marketing" && <button type="button" onClick={() => { setAdding(false); setScanning(true); }} className={choice}><QrCode size={28} className="text-thread" aria-hidden="true" />{t("Scan a code")}</button>}
           </div>
           {links.length > 5 && <nav aria-label={t("More pages")} className="mt-6 grid grid-cols-2 gap-2 border-t border-line pt-4 lg:hidden">{links.slice(4).map(([href, label, Icon]) => <Link key={href} href={href} onClick={() => setAdding(false)} transitionTypes={["nav-forward"]} className="flex min-h-12 items-center gap-3 rounded-label px-2 font-medium hover:bg-cloth"><Icon size={22} className="text-ink-soft" aria-hidden="true" />{t(label)}</Link>)}</nav>}
         </Dialog>

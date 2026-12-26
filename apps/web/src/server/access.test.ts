@@ -149,9 +149,8 @@ describe("Today by role", () => {
     const [b, a, s] = [await of(boss), await of(asha), await of(sunil)];
     assert.equal(b.workload.length, 5);
     assert.equal(b.workload.find((w: Row) => w.name === "Ravi").late, 1);
-    assert.deepEqual([a.workload, s.workload, s.stages, s.week], [[], [], [], []]);
+    assert.deepEqual([a.workload, s.workload], [[], []]);
     assert.ok(!JSON.stringify(a).includes(customers.His) && !JSON.stringify(s).includes(customers.His));
-    assert.equal(a.stages.reduce((n: number, x: { n: number }) => n + x.n, 0), a.customers);
     assert.deepEqual(s.jobs.map((j: Row) => j.title), ["Fix hers"]);
     assert.deepEqual(a.due, []);
   });

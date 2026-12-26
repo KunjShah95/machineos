@@ -139,15 +139,17 @@ input[type="range"] { accent-color: var(--color-thread); }
   scrollbar-color: #c3cad5 transparent;
 }
 .crm * { scrollbar-width: thin; }
-/* The first figure on Today: cobalt with a line of stitching just inside the edge */
-.figure-lead { background: linear-gradient(150deg, #2c52ee, var(--color-thread) 45%, var(--color-thread-deep)); outline: 1.5px dashed rgb(255 255 255 / 0.38); outline-offset: -7px; }
-.figure-lead:focus-visible { outline: 2px solid var(--color-thread); outline-offset: 3px; }
-.bar-track { background: repeating-linear-gradient(135deg, #dde2ea 0 1.5px, #f4f6f9 1.5px 6px); }
-/* One run of stitches: down on a phone, across on a wide screen */
-.seam { width: 2px; background: repeating-linear-gradient(to bottom, var(--color-thread) 0 7px, transparent 7px 12px); }
-@media (min-width: 40rem) {
-  .seam { width: auto; height: 2px; background: repeating-linear-gradient(to right, var(--color-thread) 0 7px, transparent 7px 12px); }
-}
+/* Today opens with the day itself: cobalt cloth, and a seam that fills as work gets done. */
+.day-sheet { background: radial-gradient(90% 140% at 100% 0%, #3d63f5, transparent 60%), linear-gradient(160deg, var(--color-thread), var(--color-thread-deep)); }
+.day-seam { height: 3px; border-radius: 3px; background: repeating-linear-gradient(to right, currentColor 0 12px, transparent 12px 19px); }
+/* Orders travel left to right, so each station points at the next. */
+.station { clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%, 14px 50%); }
+.station:first-child { clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%); }
+.rise > * { animation: rise 420ms var(--ease-feed) backwards; }
+.rise > :nth-child(2) { animation-delay: 60ms; }
+.rise > :nth-child(3) { animation-delay: 120ms; }
+.rise > :nth-child(n + 4) { animation-delay: 180ms; }
+@keyframes rise { from { opacity: 0; translate: 0 14px; } }
 
 /* Moving between CRM pages. Deeper slides left, back slides right, menus stay put. */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; }

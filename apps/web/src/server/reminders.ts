@@ -25,7 +25,7 @@ async function due(tx: Tx, user: User, only?: string): Promise<Due[]> {
   const now = tx`(now() at time zone 'Asia/Kolkata')::date`;
   const invoices = mayPay(user) ? await tx`select * from (
     select i.id, i.number, i.due_on::text as date, case when i.due_on < ${now} then 'payment_late' else 'payment_due' end as kind, false as stopped,
-      (i.total - (select coalesce(sum(p.amount), 0) from payments p where p.quote_id = i.quote_id and p.voided_at is null))::float8 as amount, ${common(tx, user)}
+      invoice_left(i)::float8 as amount, ${common(tx, user)}
     from invoices i join customers c on c.id = i.customer_id ${lastSent(tx, "i")}
     where i.cancelled_at is null and i.due_on <= ${now} + 3 ${only ? tx`and i.id = ${only}` : tx``}) x where amount > 0 order by date limit 200` : [];
   const quotes = mayQuote(user) ? await tx`

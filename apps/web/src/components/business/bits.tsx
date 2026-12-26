@@ -3,22 +3,25 @@
 import type { ReactNode } from "react";
 import type { KeyedMutator } from "swr";
 import { useT } from "@/lib/i18n";
-import type { Line, Mode } from "@/lib/money";
+import type { Charge, Line, Mode, ShipTo } from "@/lib/money";
 import type { Terms } from "@/lib/po";
 import { Loading, Problem } from "../crm/parts";
 import { toast } from "../crm/toast";
 
-export type Product = { id: string; name: string; hsn: string; price: number; cost?: number; gst_pct: number; extra: Record<string, string> };
-export type Company = { legal_name: string; address: string; gstin: string; state_code: string; bank: string; terms: string; upi: string; min_margin: number; closed_through: string | null; has_logo: boolean };
+export type Product = { id: string; name: string; unit: string; about: string; hsn: string; price: number; cost?: number; gst_pct: number; extra: Record<string, string> };
+export type Company = { legal_name: string; address: string; gstin: string; state_code: string; bank: string; terms: string; upi: string; lut_no: string; min_margin: number; closed_through: string | null; has_logo: boolean };
 export type Party = { name: string; company: string; address: string; city: string; phone: string | null; gstin: string; state_code: string };
 export type Quotation = {
   id: string; number: string; customer_id: string; customer: string; company: string; author: string; status: "draft" | "sent" | "accepted" | "lost"; export: boolean; blocked: boolean;
-  lines: Line[]; taxable: number; gst: number; total: number; cost?: number; paid: number; notes: string; terms: Terms; lost_reason: string; valid_until: string; created_at: string; invoice_id: string | null;
+  lines: Line[]; charges: Charge[]; ship_to: ShipTo | null; revision: number; channel: string; credited: number;
+  taxable: number; gst: number; round_off: number; total: number; cost?: number; paid: number; notes: string; terms: Terms; lost_reason: string; valid_until: string; created_at: string; invoice_id: string | null;
 };
 export type Invoice = {
   id: string; number: string; quote_id: string; customer_id: string; customer: string; company: string; mode: Mode; seller: Company; buyer: Party; lines: Line[];
-  taxable: number; gst: number; total: number; paid: number; issued_on: string; due_on: string; cancelled_at: string | null; cancel_reason: string;
+  charges: Charge[]; ship_to: ShipTo | null; credited: number; channel: string; transport: { transporter?: string; vehicle_no?: string; lr_no?: string; eway_no?: string };
+  taxable: number; gst: number; round_off: number; total: number; paid: number; issued_on: string; due_on: string; cancelled_at: string | null; cancel_reason: string;
 };
+export type Credit = { id: string; number: string; reason: string; total: number; issued_on: string; refunded: number; refund_method: string; restocked: boolean; cancelled_at: string | null };
 
 export const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 export const inDays = (n: number) => new Date(Date.parse(today()) + n * 864e5).toISOString().slice(0, 10);

@@ -1,5 +1,11 @@
 export const env = {
   databaseUrl: process.env.DATABASE_URL || "postgres://machineos_app:dev-only@127.0.0.1:5544/machineos",
+  /** Connections each server keeps open. Every server together must stay under the limit of your database plan. */
+  databasePool: Number(process.env.DATABASE_POOL || 10),
+  /** Files go to a private Supabase bucket when both are set, else into storageDir. */
+  supabaseUrl: (process.env.SUPABASE_URL || "").replace(/\/$/, ""),
+  supabaseKey: process.env.SUPABASE_SECRET_KEY || "",
+  bucket: process.env.SUPABASE_BUCKET || "machineos",
   storageDir: process.env.STORAGE_DIR || ".data/files",
   /** 32 random bytes, base64. Encrypts WhatsApp tokens at rest. */
   tokenKey: process.env.TOKEN_KEY || "",

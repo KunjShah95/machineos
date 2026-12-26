@@ -35,7 +35,7 @@ export function Machines() {
           const groups: Record<string, Machine[]> = { all, due: all.filter(dueSoon), open: all.filter((m) => m.open) }, rows = groups[show];
           return <>
             <div className="overflow-x-auto"><Tabs value={show} onChange={setShow} options={[["all", t("All"), all.length], ["due", t("Service due"), groups.due.length], ["open", t("Open requests"), groups.open.length]]} /></div>
-            <div className={card}>{rows.length ? <ul className="divide-y divide-line">{rows.map((m) => (
+            <div className={`${card} overflow-hidden`}>{rows.length ? <ul className="divide-y divide-line">{rows.map((m) => (
               <li key={m.id}><Link href={`/machines?m=${m.id}`} scroll={false} className="flex min-h-18 items-center gap-4 px-4 py-3 hover:bg-cloth sm:px-5">
                 <span className="min-w-0 flex-1"><strong className="block truncate font-semibold">{m.model}, {m.serial}</strong><span className="block truncate text-ink-soft">{[m.customer, m.company, m.city].filter(Boolean).join(", ") || t("No customer yet")}</span></span>
                 <span className="flex flex-col items-end gap-1">{m.open > 0 && <Pill tone="wait">{t("{n} open", { n: m.open })}</Pill>}{m.next_service_on && <span className={`type-data ${isLate(m.next_service_on) ? "font-semibold text-block" : "text-ink-soft"}`}>{t("Service {day}", { day: dueDay(m.next_service_on) })}</span>}</span>

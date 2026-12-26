@@ -10,7 +10,7 @@ import { csv } from "./report.ts";
 import { HttpError } from "./security.ts";
 import { poLevel, termsIn } from "./terms.ts";
 import type { Terms } from "../lib/po.ts";
-import { belowMargin, financialYear, GSTIN, lineGst, lineTaxable, payMethods, sources, states, totals, type Line, type Mode } from "../lib/money.ts";
+import { belowMargin, financialYear, GSTIN, lineGst, lineTaxable, payMethods, placeOfSupply, sources, states, totals, units, withCharges, type Charge, type Line, type Mode, type ShipTo } from "../lib/money.ts";
 
 const text = z.string().trim().max(2000);
 const name = z.string().trim().min(1).max(200);
@@ -18,31 +18,38 @@ const paise = z.number().int().min(0).max(1e13);
 const pct = z.number().min(0).max(100);
 const gstin = z.string().trim().toUpperCase().refine((v) => !v || GSTIN.test(v), "this isn't a valid GSTIN");
 const state = z.string().refine((v) => !v || v in states, "choose a state");
-const productIn = z.object({ name, hsn: z.string().trim().max(8), price: paise, cost: paise, gst_pct: z.number().min(0).max(40), active: z.boolean(), extra: extraIn.optional() });
+/** Weights and lengths need parts of a unit; machines don't. */
+export const quantity = z.number().positive().max(1e6).refine((v) => Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-3, "use up to 3 decimal places");
+const unit = z.string().refine((v) => v in units, "choose a unit");
+const productIn = z.object({ name, unit: unit.optional(), about: text.optional(), track: z.boolean().optional(), hsn: z.string().trim().max(8), price: paise, cost: paise, gst_pct: z.number().min(0).max(40), active: z.boolean(), extra: extraIn.optional() });
 const lineIn = z.object({
-  product_id: z.uuid().nullable(), name, hsn: z.string().trim().max(8), qty: z.number().int().min(1).max(100000),
+  product_id: z.uuid().nullable(), name, hsn: z.string().trim().max(8), qty: quantity, unit: unit.default("Nos"), about: text.default(""),
   price: paise, gst_pct: z.number().min(0).max(40), discount_pct: pct,
 });
-const quoteIn = z.object({ terms: termsIn.default({}), customer_id: z.uuid(), export: z.boolean(), lines: z.array(lineIn).min(1).max(50), notes: text, valid_until: z.iso.date() });
+export const chargesIn = z.array(z.object({ name: z.string().trim().min(1).max(80), amount: paise.min(1), gst_pct: z.number().min(0).max(40), hsn: z.string().trim().max(8).default("") })).max(10).default([]);
+export const shipIn = z.object({ name, address: text.min(1), city: z.string().trim().max(120).default(""), state_code: state, gstin, phone: z.string().trim().max(30).default("") }).nullable().default(null);
+const quoteIn = z.object({ charges: chargesIn, ship_to: shipIn, round: z.boolean().default(false), terms: termsIn.default({}), customer_id: z.uuid(), export: z.boolean(), lines: z.array(lineIn).min(1).max(50), notes: text, valid_until: z.iso.date() });
 const paymentIn = z.object({ amount: paise.min(1), paid_on: z.iso.date(), method: z.enum([...payMethods, "Bank"]), note: text });
 const billIn = z.object({
   payee: name, category: name, source: z.enum(["", ...sources]), amount: paise.min(1), gst: paise,
   bill_no: z.string().trim().max(60), billed_on: z.iso.date(), due_on: z.iso.date().nullable(), paid_on: z.iso.date().nullable(), paid_by: z.enum(["", ...payMethods]).default(""),
 });
 
+const word = (max: number) => z.string().trim().max(max).default("");
+export const transportIn = z.object({ transporter: word(120), vehicle_no: word(20).transform((v) => v.toUpperCase()), lr_no: word(60), eway_no: word(20).refine((v) => !v || /^\d{12}$/.test(v), "an e-way bill number has 12 digits") });
 const kinds = Object.keys(seriesNames) as [Series, ...Series[]];
 const without = <T extends object, K extends keyof T>(o: T, ...keys: K[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k as K))) as Omit<T, K>;
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const addDays = (day: string, n: number) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
 
-type Company = { legal_name: string; address: string; gstin: string; state_code: string; bank: string; terms: string; upi: string; min_margin: number; closed_through: string | null };
+export type Company = { lut_no: string; legal_name: string; address: string; gstin: string; state_code: string; bank: string; terms: string; upi: string; min_margin: number; closed_through: string | null };
 export async function company(tx: Tx) {
-  const [b] = await tx`select legal_name, address, gstin, state_code, bank, terms, upi, min_margin, closed_through::text from business`;
-  return b ?? { legal_name: "", address: "", gstin: "", state_code: "", bank: "", terms: "", upi: "", min_margin: 0, closed_through: null };
+  const [b] = await tx`select legal_name, address, gstin, state_code, bank, terms, upi, lut_no, min_margin, closed_through::text from business`;
+  return b ?? { lut_no: "", legal_name: "", address: "", gstin: "", state_code: "", bank: "", terms: "", upi: "", min_margin: 0, closed_through: null };
 }
 export const logo = async (tx: Tx): Promise<Buffer | null> => (await tx`select logo from business`)[0]?.logo ?? null;
 /** The shared lock makes "close month" wait for entries in progress, so none slips in behind it. */
-async function openDay(tx: Tx, ...days: (string | null)[]) {
+export async function openDay(tx: Tx, ...days: (string | null)[]) {
   const [b] = await tx`select closed_through::text as d from business for share`;
   const now = today();
   for (const day of days) {
@@ -61,9 +68,10 @@ export async function nextNumber(tx: Tx, user: User, kind: Series | "PUR") {
   return `${series}/${String(c.n).padStart(4, "0")}`;
 }
 
-const quoteCols = (tx: Tx) => tx`q.id, q.number, q.customer_id, q.status, q.export, q.lines, q.taxable::float8, q.gst::float8, q.total::float8, q.cost::float8,
+const quoteCols = (tx: Tx) => tx`q.id, q.number, q.customer_id, q.status, q.export, q.lines, q.charges, q.ship_to, q.revision, q.channel, q.channel_ref, q.taxable::float8, q.gst::float8, q.round_off::float8, q.total::float8, q.cost::float8,
   (q.needs_approval and q.approved_by is null) as blocked, q.notes, q.terms, q.lost_reason, q.valid_until::text, q.created_at, c.name as customer, c.company, u.name as author,
   (select i.id from invoices i where i.quote_id = q.id and i.cancelled_at is null) as invoice_id,
+  coalesce((select invoice_credited(i.id) from invoices i where i.quote_id = q.id and i.cancelled_at is null), 0)::float8 as credited,
   (select coalesce(sum(p.amount), 0)::float8 from payments p where p.quote_id = q.id and p.voided_at is null) as paid`;
 /** Only an admin sees what things cost. */
 function forUser(user: User, q: Record<string, unknown>) {
@@ -77,21 +85,27 @@ export async function findQuote(tx: Tx, user: User, id: string, lock = false) {
     where q.id = ${id} and ${seesQuote(tx, user)}`;
   return must(q, "quotation");
 }
+export async function withCosts(tx: Tx, given: Omit<Line, "cost">[]): Promise<Line[]> {
+  const costs = new Map((await tx`select id, cost::float8 from products where id = any(${given.flatMap((l) => l.product_id ?? [])}::uuid[])`).map((p) => [p.id, p.cost as number]));
+  return given.map((l) => ({ ...l, cost: l.product_id ? costs.get(l.product_id) ?? 0 : 0 }));
+}
 async function priced(tx: Tx, user: User, b: z.infer<typeof quoteIn>) {
   must((await tx`select 1 from customers c where c.id = ${b.customer_id} and ${seesCustomer(tx, user)}`)[0], "customer");
-  const ids = b.lines.flatMap((l) => l.product_id ?? []);
-  const costs = new Map((await tx`select id, cost::float8 from products where id = any(${ids}::uuid[])`).map((p) => [p.id, p.cost as number]));
-  const lines: Line[] = b.lines.map((l) => ({ ...l, cost: l.product_id ? costs.get(l.product_id) ?? 0 : 0 }));
+  const lines = await withCosts(tx, b.lines);
   const needs = belowMargin(lines, (await company(tx)).min_margin);
   return {
-    customer_id: b.customer_id, export: b.export, lines: tx.json(lines), notes: b.notes, terms: tx.json(b.terms), valid_until: b.valid_until, ...totals(lines, b.export),
+    customer_id: b.customer_id, export: b.export, lines: tx.json(lines), notes: b.notes, terms: tx.json(b.terms), valid_until: b.valid_until, charges: tx.json(b.charges), ship_to: b.ship_to && tx.json(b.ship_to), ...totals(lines, b.export, b.charges, b.round),
     needs_approval: needs, asked_at: needs ? new Date() : null, approved_at: null, approved_by: needs && user.role === "admin" ? user.id : null,
   };
 }
 
-export const invoiceCols = (tx: Tx) => tx`i.id, i.number, i.quote_id, i.customer_id, i.mode, i.seller, i.buyer, i.lines, i.taxable::float8, i.gst::float8, i.total::float8,
+export const invoiceCols = (tx: Tx) => tx`i.id, i.number, i.quote_id, i.customer_id, i.mode, i.seller, i.buyer, i.lines, i.charges, i.ship_to, i.place, i.details, i.transport, i.taxable::float8, i.gst::float8, i.round_off::float8, i.total::float8,
+  invoice_credited(i.id)::float8 as credited, (select q.channel from quotes q where q.id = i.quote_id) as channel,
   i.issued_on::text, i.due_on::text, i.cancelled_at, i.cancel_reason, c.name as customer, c.company,
   (select coalesce(sum(p.amount), 0)::float8 from payments p where p.quote_id = i.quote_id and p.voided_at is null) as paid`;
+
+export const creditCols = (tx: Tx) => tx`n.id, n.number, n.invoice_id, n.reason, n.lines, n.taxable::float8, n.gst::float8, n.round_off::float8, n.total::float8, n.restocked, n.issued_on::text, n.refunded::float8, n.refunded_on::text, n.refund_method, n.cancelled_at,
+  i.number as invoice, i.issued_on::text as invoice_on, i.mode, i.place, i.seller, i.buyer, i.ship_to, i.customer_id, i.quote_id, c.name as customer, c.company`;
 
 function monthOf(query: URLSearchParams) {
   const month = query.get("month") ?? today().slice(0, 7);
@@ -103,13 +117,14 @@ export async function books(tx: Tx, query: URLSearchParams) {
   const { month, first, last } = monthOf(query);
   const invoices = await tx`select ${invoiceCols(tx)} from invoices i join customers c on c.id = i.customer_id where i.issued_on between ${first} and ${last} order by i.number`;
   const bills = await tx`select id, number, payee, category, bill_no, billed_on::text, amount::float8, gst::float8 from bills where billed_on between ${first} and ${last} order by billed_on`;
-  const live = invoices.filter((i) => !i.cancelled_at);
-  const tax = (mode: Mode) => live.filter((i) => i.mode === mode).reduce((n, i) => n + i.gst, 0);
+  const credits = await tx`select ${creditCols(tx)} from credit_notes n join invoices i on i.id = n.invoice_id join customers c on c.id = i.customer_id where n.issued_on between ${first} and ${last} order by n.number`;
+  const live = invoices.filter((i) => !i.cancelled_at), back = credits.filter((n) => !n.cancelled_at);
+  const tax = (mode: Mode) => live.filter((i) => i.mode === mode).reduce((n, i) => n + i.gst, 0) - back.filter((i) => i.mode === mode).reduce((n, i) => n + i.gst, 0);
   return {
-    month, last, closed_through: (await company(tx)).closed_through as string | null, invoices, bills,
-    sales: live.reduce((n, i) => n + i.taxable, 0), cgst: tax("intra") / 2, sgst: tax("intra") / 2, igst: tax("inter"),
+    month, last, closed_through: (await company(tx)).closed_through as string | null, invoices, bills, credits,
+    sales: live.reduce((n, i) => n + i.taxable, 0) - back.reduce((n, i) => n + i.taxable, 0), cgst: tax("intra") / 2, sgst: tax("intra") / 2, igst: tax("inter"),
     input: bills.reduce((n, b) => n + b.gst, 0),
-    missing: live.filter((i) => i.mode !== "export" && !i.buyer.gstin).map((i) => ({ id: i.id, number: i.number, customer: i.customer })),
+    missing: live.filter((i) => i.mode !== "export" && !i.buyer.gstin && !i.channel).map((i) => ({ id: i.id, number: i.number, customer: i.customer })),
   };
 }
 
@@ -143,6 +158,36 @@ export async function acceptQuote(tx: Tx, user: User, q: { id: string; customer_
 export async function markSent(tx: Tx, id: string) {
   const [q] = await tx`update quotes set status = 'sent' where id = ${id} and status = 'draft' returning customer_id`;
   if (q) await quoted(tx, q.customer_id);
+}
+
+type Sold = { id: string; status: string; customer_id: string; export: boolean; lines: Line[]; charges: Charge[]; ship_to: ShipTo | null; taxable: number; gst: number; round_off: number; total: number; paid: number; credited: number; channel: string };
+/** An unregistered buyer's address must be on the invoice from this amount (CGST rule 46). */
+const ADDRESS_FROM = 50_000_00;
+export async function makeInvoice(tx: Tx, user: User, q: Sold, due_days: number) {
+  if (q.status !== "accepted") throw new HttpError(409, "Mark the quotation as accepted first.");
+  const seller = without(await company(tx) as Company, "min_margin", "closed_through");
+  if (!seller.legal_name || !seller.address) throw new HttpError(422, "Fill in your company details first.");
+  if (q.gst > 0 && !seller.gstin) throw new HttpError(422, "Add your GSTIN before charging GST.");
+  const [buyer] = await tx`select name, company, address, city, phone, gstin, state_code from customers where id = ${q.customer_id}`;
+  const small = q.channel && !buyer.gstin && q.taxable < ADDRESS_FROM;
+  if (!buyer.address && !small) throw new HttpError(422, "Add the customer's billing address first.");
+  if (!q.export && !buyer.state_code && !small) throw new HttpError(422, "Add the customer's state first. It decides the type of GST.");
+  const issued_on = today(), place = q.export ? "" : placeOfSupply(seller, buyer as never, q.ship_to);
+  await openDay(tx, issued_on);
+  const [po] = await tx`select number, po_on::text from purchase_orders where quote_id = ${q.id}`;
+  const [row] = await tx`insert into invoices ${tx({
+    tenant_id: user.tenant_id, quote_id: q.id, customer_id: q.customer_id, number: await nextNumber(tx, user, "INV"),
+    mode: q.export ? "export" : place === seller.state_code ? "intra" : "inter", place, details: tx.json(po ? { po_no: po.number, po_on: po.po_on } : {}),
+    seller: tx.json(seller), buyer: tx.json(buyer as never), lines: tx.json(q.lines.map((l) => without(l, "cost"))), charges: tx.json(q.charges), ship_to: q.ship_to && tx.json(q.ship_to),
+    taxable: q.taxable, gst: q.gst, round_off: q.round_off, total: q.total, issued_on, due_on: addDays(issued_on, due_days),
+  })} returning id, number`;
+  return row as unknown as { id: string; number: string };
+}
+export async function addPayment(tx: Tx, user: User, q: Sold, b: z.infer<typeof paymentIn>) {
+  if (q.status !== "accepted") throw new HttpError(409, "Mark the quotation as accepted first.");
+  await openDay(tx, b.paid_on);
+  if (q.paid + b.amount > q.total - q.credited) throw new HttpError(422, "This is more than the customer owes.");
+  await tx`insert into payments ${tx({ ...b, number: await nextNumber(tx, user, "RCT"), tenant_id: user.tenant_id, quote_id: q.id, created_by: user.id })}`;
 }
 
 export const businessRoutes: Record<string, Handler> = {
@@ -186,7 +231,7 @@ export const businessRoutes: Record<string, Handler> = {
   },
   "PUT business": async ({ request, user, db }) => {
     only(user, "admin");
-    const b = await read(request, z.object({ legal_name: name, address: text.min(1), gstin, state_code: state, bank: text, terms: text, upi: z.string().trim().max(100).refine((v) => !v || /^[\w.-]{2,}@[A-Za-z][\w.-]+$/.test(v), "this isn't a valid UPI ID").optional(), min_margin: z.number().int().min(0).max(90) }));
+    const b = await read(request, z.object({ lut_no: z.string().trim().max(60).optional(), legal_name: name, address: text.min(1), gstin, state_code: state, bank: text, terms: text, upi: z.string().trim().max(100).refine((v) => !v || /^[\w.-]{2,}@[A-Za-z][\w.-]+$/.test(v), "this isn't a valid UPI ID").optional(), min_margin: z.number().int().min(0).max(90) }));
     if (b.gstin) b.state_code = b.gstin.slice(0, 2);
     await db((tx) => tx`insert into business ${tx({ ...b, tenant_id: user.tenant_id })} on conflict (tenant_id) do update set ${tx(b)}`);
     return { ok: true };
@@ -194,7 +239,7 @@ export const businessRoutes: Record<string, Handler> = {
 
   "GET products": ({ user, db }) => {
     only(user, "admin", "sales");
-    return db((tx) => tx`select id, name, hsn, price::float8, gst_pct::float8, active, extra ${user.role === "admin" ? tx`, cost::float8` : tx``} from products where active order by name`);
+    return db((tx) => tx`select id, name, hsn, unit, about, track, price::float8, gst_pct::float8, active, extra ${user.role === "admin" ? tx`, cost::float8` : tx``} from products where active order by name`);
   },
   /** Adds or updates by name, so the same Excel list can be pasted again after a price change. */
   "POST products": async ({ request, user, db }) => {
@@ -215,7 +260,7 @@ export const businessRoutes: Record<string, Handler> = {
   "GET quotes": ({ user, db }) => {
     only(user, "admin", "sales", "accounts");
     return db(async (tx) => (await tx`select ${quoteCols(tx)} from quotes q join customers c on c.id = q.customer_id join users u on u.id = q.created_by
-      where ${seesQuote(tx, user)} order by q.created_at desc limit 500`).map((q) => forUser(user, q)));
+      where q.channel = '' and ${seesQuote(tx, user)} order by q.created_at desc limit 500`).map((q) => forUser(user, q)));
   },
   "GET quotes/:id": ({ id, user, db }) => {
     only(user, "admin", "sales", "accounts");
@@ -267,12 +312,14 @@ export const businessRoutes: Record<string, Handler> = {
         if (po && po.level !== "ok") throw new HttpError(409, "The purchase order doesn't match this quotation. Accept it from the purchase order check.");
         return acceptQuote(tx, user, q as never);
       }
+      if (q.channel) throw new HttpError(409, "This is a direct sale. Change it in Direct sales.");
       if (q.status === "accepted") {
+        if ((await tx`select 1 from orders o where o.quote_id = ${id} and (exists (select 1 from jobs j where j.order_id = o.id) or exists (select 1 from dispatches d where d.order_id = o.id))`).length) throw new HttpError(409, "This order already has job cards or a load.");
         await tx`delete from orders where quote_id = ${id} and stage in ('confirmed', 'material') and materials_used_at is null`;
         if ((await tx`select 1 from orders where quote_id = ${id}`).length) throw new HttpError(409, "Production has already started on this order.");
         await tx`update purchase_orders set accepted_by = null, accepted_at = null where quote_id = ${id}`;
       }
-      await tx`update quotes set status = ${b.status}, accepted_at = null, lost_reason = ${b.status === "lost" ? b.reason : ""} where id = ${id}`;
+      await tx`update quotes set status = ${b.status}, accepted_at = null, lost_reason = ${b.status === "lost" ? b.reason : ""}, revision = revision + ${q.status === "sent" && b.status === "draft" ? 1 : 0} where id = ${id}`;
       if (b.status === "sent") await quoted(tx, q.customer_id);
     });
     return { ok: true };
@@ -292,28 +339,17 @@ export const businessRoutes: Record<string, Handler> = {
   "POST quotes/:id/invoice": async ({ request, id, user, db }) => {
     only(user, "admin", "accounts");
     const { due_days } = await read(request, z.object({ due_days: z.number().int().min(0).max(365) }));
-    return db(async (tx) => {
-      const q = await findQuote(tx, user, id, true);
-      if (q.status !== "accepted") throw new HttpError(409, "Mark the quotation as accepted first.");
-      const seller = without(await company(tx) as Company, "min_margin", "closed_through");
-      if (!seller.legal_name || !seller.address) throw new HttpError(422, "Fill in your company details first.");
-      if (q.gst > 0 && !seller.gstin) throw new HttpError(422, "Add your GSTIN before charging GST.");
-      const [buyer] = await tx`select name, company, address, city, phone, gstin, state_code from customers where id = ${q.customer_id}`;
-      if (!buyer.address) throw new HttpError(422, "Add the customer's billing address first.");
-      if (!q.export && !buyer.state_code) throw new HttpError(422, "Add the customer's state first. It decides the type of GST.");
-      const issued_on = today();
-      await openDay(tx, issued_on);
-      const [row] = await tx`insert into invoices ${tx({
-        tenant_id: user.tenant_id, quote_id: id, customer_id: q.customer_id, number: await nextNumber(tx, user, "INV"),
-        mode: q.export ? "export" : buyer.state_code === seller.state_code ? "intra" : "inter",
-        seller: tx.json(seller), buyer: tx.json(buyer as never), lines: tx.json((q.lines as Line[]).map((l) => without(l, "cost"))),
-        taxable: q.taxable, gst: q.gst, total: q.total, issued_on, due_on: addDays(issued_on, due_days),
-      })} returning id, number`;
-      return row;
-    }).catch(orConflict("This order already has an invoice."));
+    return db(async (tx) => makeInvoice(tx, user, await findQuote(tx, user, id, true) as never, due_days)).catch(orConflict("This order already has an invoice."));
   },
   "GET invoices": ({ user, db }) => { only(user, "admin", "accounts"); return db((tx) => tx`select ${invoiceCols(tx)} from invoices i join customers c on c.id = i.customer_id order by i.issued_on desc, i.number desc limit 500`); },
   "GET invoices/:id": ({ id, user, db }) => { only(user, "admin", "accounts"); return db(async (tx) => must((await tx`select ${invoiceCols(tx)} from invoices i join customers c on c.id = i.customer_id where i.id = ${id}`)[0], "invoice")); },
+  /** The invoice itself never changes. How the goods travelled is known only later. */
+  "PATCH invoices/:id/transport": async ({ request, id, user, db }) => {
+    only(user, "admin", "accounts");
+    const b = await read(request, transportIn);
+    await db(async (tx) => must((await tx`update invoices set transport = ${tx.json(b)} where id = ${id} and cancelled_at is null returning id`)[0], "invoice"));
+    return { ok: true };
+  },
   "POST invoices/:id/cancel": async ({ request, id, user, db }) => {
     only(user, "admin", "accounts");
     const { reason } = await read(request, z.object({ reason: name }));
@@ -322,6 +358,7 @@ export const businessRoutes: Record<string, Handler> = {
       const q = await findQuote(tx, user, must(i, "invoice").quote_id, true);
       await openDay(tx, i.issued_on);
       if (q.paid) throw new HttpError(409, "Remove its payments before cancelling this invoice.");
+      if ((await tx`select 1 from credit_notes where invoice_id = ${id} and cancelled_at is null`).length) throw new HttpError(409, "Cancel its credit notes first.");
       await tx`update invoices set cancelled_at = now(), cancel_reason = ${reason} where id = ${id}`;
     });
     return { ok: true };
@@ -332,11 +369,7 @@ export const businessRoutes: Record<string, Handler> = {
     only(user, "admin", "accounts");
     const b = await read(request, paymentIn);
     await db(async (tx) => {
-      const q = await findQuote(tx, user, id, true);
-      if (q.status !== "accepted") throw new HttpError(409, "Mark the quotation as accepted first.");
-      await openDay(tx, b.paid_on);
-      if (q.paid + b.amount > q.total) throw new HttpError(422, "This is more than the customer owes.");
-      await tx`insert into payments ${tx({ ...b, number: await nextNumber(tx, user, "RCT"), tenant_id: user.tenant_id, quote_id: id, created_by: user.id })}`;
+      await addPayment(tx, user, await findQuote(tx, user, id, true) as never, b);
     });
     return { ok: true };
   },
@@ -374,9 +407,13 @@ export const businessRoutes: Record<string, Handler> = {
     only(user, "admin", "accounts");
     const b = await db((tx) => books(tx, query));
     const rows: unknown[][] = [["Type", "Number", "Date", "Party", "GSTIN", "State", "HSN", "Item", "Taxable", "GST %", "CGST", "SGST", "IGST", "Total", "Status"]];
-    for (const i of b.invoices) for (const l of i.lines as Line[]) {
+    for (const i of b.invoices) for (const l of withCharges(i as never)) {
       const gst = lineGst(l, i.mode === "export") / 100, base = lineTaxable(l) / 100, half = i.mode === "intra" ? gst / 2 : 0;
-      rows.push(["Sale", i.number, i.issued_on, i.buyer.company || i.buyer.name, i.buyer.gstin, states[i.buyer.state_code] ?? "", l.hsn, l.name, base, l.gst_pct, half, half, i.mode === "inter" ? gst : 0, base + gst, i.cancelled_at ? "Cancelled" : ""]);
+      rows.push(["Sale", i.number, i.issued_on, i.buyer.company || i.buyer.name, i.buyer.gstin, states[i.place] ?? "", l.hsn, l.name, base, l.gst_pct, half, half, i.mode === "inter" ? gst : 0, base + gst, i.cancelled_at ? "Cancelled" : ""]);
+    }
+    for (const n of b.credits) for (const l of n.lines as Line[]) {
+      const on = n.cancelled_at ? 0 : -1, gst = (lineGst(l, n.mode === "export") / 100) * on, base = (lineTaxable(l) / 100) * on, half = n.mode === "intra" ? gst / 2 : 0;
+      rows.push(["Credit note", n.number, n.issued_on, n.buyer.company || n.buyer.name, n.buyer.gstin, states[n.place] ?? "", l.hsn, l.name, base, l.gst_pct, half, half, n.mode === "inter" ? gst : 0, base + gst, n.cancelled_at ? "Cancelled" : `For ${n.invoice}`]);
     }
     for (const x of b.bills) rows.push(["Bill", x.bill_no, x.billed_on, x.payee, "", "", "", x.category, (x.amount - x.gst) / 100, "", "", "", "", x.amount / 100, `GST on bill ${x.gst / 100}`]);
     return new Response(new Uint8Array(csv(rows)), { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="accounts-${b.month}.csv"`, "Cache-Control": "private, no-store" } });

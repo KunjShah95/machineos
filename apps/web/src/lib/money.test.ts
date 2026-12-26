@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { belowMargin, financialYear, GSTIN, lineGst, toPaise, totals, type Line } from "./money.ts";
 const line = (x: Partial<Line> = {}): Line => ({ product_id: null, name: "Machine", hsn: "8452", qty: 1, price: 100_00, gst_pct: 18, discount_pct: 0, cost: 80_00, ...x });
 it("adds discount and GST, and splits GST evenly", () => {
-  assert.deepEqual(totals([line({ qty: 2, price: 1000_00, discount_pct: 5, cost: 700_00 })], false), { taxable: 1900_00, gst: 342_00, total: 2242_00, cost: 1400_00 });
+  assert.deepEqual(totals([line({ qty: 2, price: 1000_00, discount_pct: 5, cost: 700_00 })], false), { taxable: 1900_00, gst: 342_00, round_off: 0, total: 2242_00, cost: 1400_00 });
   for (let price = 1; price < 500; price++) assert.equal(lineGst(line({ price }), false) % 2, 0);
   assert.equal(totals([line()], true).gst, 0);
 });

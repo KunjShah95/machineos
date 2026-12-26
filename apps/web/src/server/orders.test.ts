@@ -49,7 +49,7 @@ it("holds an order whose purchase order doesn't match", async () => {
   assert.deepEqual(twice.map((r) => r.status).sort(), [200, 409]);
   assert.equal((await c.call("sales", "PUT", `quotes/${q}/po`, po())).status, 409);
   const o = (await c.call("sales", "GET", "orders")).data.find((x: { quote_id: string }) => x.quote_id === q);
-  assert.deepEqual([o.stage, o.promised_on, o.items], ["confirmed", day(45), [{ name: "ST 100", qty: 5 }]]);
+  assert.deepEqual([o.stage, o.promised_on, o.items], ["confirmed", day(45), [{ name: "ST 100", qty: 5, unit: "Nos" }]]);
   assert.ok(!("total" in o));
 });
 it("lets sales accept a match, and undo it only before production", async () => {

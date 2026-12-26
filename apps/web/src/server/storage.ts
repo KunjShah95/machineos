@@ -1,7 +1,8 @@
-/** Local file storage. Replace save/load/remove with an S3 client to move to Cloudflare R2. */
+/** Uploaded files: a private Supabase bucket when it is set up, else a folder on this computer. */
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { bucket } from "./bucket.ts";
 import { env } from "./env.ts";
 import { HttpError } from "./security.ts";
 
@@ -19,13 +20,20 @@ const at = (key: string) => path.join(/* turbopackIgnore: true */ process.cwd(),
 export type Upload = { data: Buffer; mime: string; name: string };
 
 export async function save(tenant: string, data: Buffer) {
-  const key = `${tenant}/${randomUUID()}`;
+  const key = `${tenant}/${randomUUID()}`, cloud = bucket();
+  if (cloud) { await cloud.save(key, data); return key; }
   await mkdir(path.dirname(at(key)), { recursive: true });
   await writeFile(at(key), data);
   return key;
 }
-export const load = (key: string) => readFile(at(key));
-export const remove = (key: string | null) => (key ? rm(at(key), { force: true }) : undefined);
+export const load = async (key: string): Promise<Buffer> => bucket()?.load(key) ?? readFile(at(key));
+/** The record is already gone when this runs, so a file that can't be removed is only noted, not shown as a failure. */
+export async function remove(key: string | null) {
+  if (!key) return;
+  const cloud = bucket();
+  if (cloud) await cloud.remove(key).catch((e) => console.error("A file was left in storage:", e.message));
+  else await rm(at(key), { force: true });
+}
 
 export async function readUpload(request: Request): Promise<Upload> {
   const limit = env.maxUploadMb * 1024 * 1024;

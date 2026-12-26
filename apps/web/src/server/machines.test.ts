@@ -64,6 +64,14 @@ it("lets sample customers go even when a machine was added for one", async () =>
   assert.equal((await c.call("admin", "DELETE", "setup/sample")).status, 200);
   assert.equal((await c.call("admin", "GET", `machines/${made}`)).data.customer, null);
 });
+it("keeps a sample product that already has a job card", async () => {
+  await c.call("admin", "POST", "setup/sample");
+  const names = async () => (await c.call("admin", "GET", "products")).data.map((p: { name: string }) => p.name).filter((n: string) => n.endsWith("(sample)"));
+  const [{ id }] = await c.db((tx) => tx`select id from products where name = 'Machine (sample)'`);
+  assert.equal((await c.call("admin", "POST", "jobs", { product_id: id, qty: 1, each: true, serial_from: "" })).status, 200);
+  assert.equal((await c.call("admin", "DELETE", "setup/sample")).status, 200);
+  assert.deepEqual(await names(), ["Machine (sample)"]);
+});
 it("closes the page when the machine or the part is switched off", async () => {
   await c.call("admin", "PATCH", `machines/${machine}`, { active: false });
   assert.equal((await c.call("nobody", "GET", `public/machine?t=${token}`)).status, 404);
