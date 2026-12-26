@@ -42,7 +42,7 @@ export async function deliver({ user, id, db }: Ctx, kind: string, body: string,
     if (freeForm && !(customer.last_inbound_at > Date.now() - WINDOW_MS)) {
       throw new HttpError(409, "It's been over 24 hours since this customer wrote. Send an approved template.");
     }
-    await tx`insert into messages ${tx({ id: mid, tenant_id: user.tenant_id, customer_id: id, direction: "out", kind, body, status: "queued", sent_by: user.id })}`;
+    await tx`insert into messages ${tx({ id: mid, tenant_id: user.tenant_id, customer_id: id, direction: "out", kind, body, status: "queued", sent_by: user.auto ? null : user.id })}`;
     await tx`update customers set last_message_at = now() where id = ${id}`;
     if (file) {
       await tx`insert into files ${tx({ tenant_id: user.tenant_id, message_id: mid, name: file.name, mime: file.mime, size: file.data.length, storage_key: await save(user.tenant_id, file.data) })}`;

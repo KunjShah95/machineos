@@ -1,20 +1,24 @@
 /** Parts of the app a company can switch on or off. Customers, chats, tasks, team and settings are always there. */
-export type Part = "quotes" | "money" | "reminders" | "marketing" | "attendance";
+export type Part = "quotes" | "money" | "reminders" | "marketing" | "attendance" | "orders" | "service" | "stock" | "ai";
 export const parts: Record<Part, { label: string; about: string; needs?: Part }> = {
   quotes: { label: "Quotations", about: "Price list, quotations and price approval" },
   money: { label: "Money", about: "Invoices, payments, bills and GST reports", needs: "quotes" },
   reminders: { label: "Reminders", about: "Payment reminders and quotation follow-ups on WhatsApp", needs: "quotes" },
   marketing: { label: "Marketing", about: "Where orders come from, and lists of customers to contact" },
   attendance: { label: "Attendance", about: "Who came to work, leave and overtime" },
+  orders: { label: "Orders", about: "Purchase order check, production stages and order updates for customers", needs: "quotes" },
+  service: { label: "Machines", about: "Machines at customers, QR service requests and service dates" },
+  stock: { label: "Stock", about: "Raw material, what open orders need, and orders to suppliers", needs: "quotes" },
+  ai: { label: "AI reading", about: "Reads customer messages and purchase orders for you. Their text is sent to an outside AI service", needs: "quotes" },
 };
 export const partKeys = Object.keys(parts) as Part[];
 
 export type Kind = "manufacturer" | "dealer" | "trader" | "service" | "other";
 export const kinds: Record<Kind, { label: string; about: string; parts: Part[] }> = {
-  manufacturer: { label: "Manufacturer", about: "You make machines, parts or other goods", parts: ["quotes", "money", "reminders", "marketing", "attendance"] },
-  dealer: { label: "Machine dealer", about: "You sell machines made by others", parts: ["quotes", "money", "reminders", "marketing"] },
-  trader: { label: "Trader or distributor", about: "You buy and sell goods", parts: ["quotes", "money", "reminders"] },
-  service: { label: "Service company", about: "You repair, install or maintain", parts: ["quotes", "money", "reminders", "attendance"] },
+  manufacturer: { label: "Manufacturer", about: "You make machines, parts or other goods", parts: ["quotes", "money", "reminders", "marketing", "attendance", "orders", "service", "stock"] },
+  dealer: { label: "Machine dealer", about: "You sell machines made by others", parts: ["quotes", "money", "reminders", "marketing", "orders", "service"] },
+  trader: { label: "Trader or distributor", about: "You buy and sell goods", parts: ["quotes", "money", "reminders", "orders", "stock"] },
+  service: { label: "Service company", about: "You repair, install or maintain", parts: ["quotes", "money", "reminders", "attendance", "service"] },
   other: { label: "Other business", about: "Start small and add more later", parts: ["quotes", "money"] },
 };
 
@@ -26,6 +30,9 @@ export function toggle(on: Part[], part: Part, want: boolean): Part[] {
 
 /** Which part an API path belongs to. No answer means it is always available. */
 export function partOf(path: string): Part | undefined {
+  if (/^customers\/:id\/inquiry$|^quotes\/:id\/po\/read$/.test(path)) return "ai";
+  if (/^quotes\/:id\/po(\/|$)/.test(path)) return "orders";
+  if (/^machines(\/|$)/.test(path)) return "service";
   if (/^(invoices|payments|bills|accounts)(\/|$)|^quotes\/:id\/(invoice|payments)$/.test(path)) return "money";
   if (/^(quotes|products)(\/|$)|^customers\/:id\/documents$/.test(path)) return "quotes";
   return partKeys.find((k) => path === k || path.startsWith(`${k}/`));

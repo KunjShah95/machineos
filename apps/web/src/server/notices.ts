@@ -3,6 +3,7 @@ import { z } from "zod";
 import { seesCustomer, type User } from "./access.ts";
 import type { Tx } from "./db.ts";
 import { type Handler, read } from "./http.ts";
+import { levels } from "./stock.ts";
 import { noticeKinds, type Notice, type NoticeKind } from "../lib/notices.ts";
 
 const kindsFor = (user: User) => (Object.keys(noticeKinds) as NoticeKind[]).filter((k) => {
@@ -36,6 +37,15 @@ const find: Record<NoticeKind, (tx: Tx, user: User) => Promise<unknown>> = {
     from invoices i join customers c on c.id = i.customer_id where i.cancelled_at is null and i.due_on < (now() at time zone 'Asia/Kolkata')::date) x where amount > 0 order by at desc limit 20`,
   bill_due: (tx) => tx`select id, payee as who, bill_no as about, amount::float8, (due_on - 2)::timestamp at time zone 'Asia/Kolkata' as at from bills
     where paid_on is null and due_on <= (now() at time zone 'Asia/Kolkata')::date + 2 order by at desc limit 20`,
+  po: (tx) => tx`select q.id, c.name as who, q.number as about, q.total::float8 as amount, p.created_at as at from purchase_orders p join quotes q on q.id = p.quote_id join customers c on c.id = q.customer_id
+    where q.status = 'sent' and p.level <> 'ok' order by at desc limit 20`,
+  order_late: (tx, u) => tx`select o.id, c.name as who, o.number as about, null::float8 as amount, (o.promised_on + 1)::timestamp at time zone 'Asia/Kolkata' as at from orders o join quotes q on q.id = o.quote_id join customers c on c.id = q.customer_id
+    where o.stage not in ('dispatched', 'installed') and o.promised_on < (now() at time zone 'Asia/Kolkata')::date and ${seesCustomer(tx, u)} order by at desc limit 20`,
+  request: (tx) => tx`select t.id, coalesce(c.name, m.serial) as who, t.title as about, null::float8 as amount, t.created_at as at from tasks t join machines m on m.id = t.machine_id left join customers c on c.id = t.customer_id
+    where t.from_qr and t.assignee_id is null and t.stage <> 'done' order by at desc limit 20`,
+  // Since the last change to that material, because a level has no time of its own.
+  stock: (tx) => tx`select x.id, x.name as who, x.supplier as about, null::float8 as amount, coalesce((select max(v.at) from stock_moves v where v.material_id = x.id), now() - interval '1 day') as at from (${levels(tx)}) x
+    where x.have + x.coming - x.need < x.min_level order by at desc limit 20`,
   lead: (tx) => tx`select c.id, c.name as who, c.company as about, null::float8 as amount, c.created_at as at from customers c
     where c.source = '' and c.created_at > now() - interval '30 days' order by at desc limit 20`,
 };
@@ -55,7 +65,7 @@ export const noticeRoutes: Record<string, Handler> = {
     return { ok: true };
   },
   "PUT notices/off": async ({ request, user, db }) => {
-    const { off } = await read(request, z.object({ off: z.array(z.enum(Object.keys(noticeKinds) as [NoticeKind, ...NoticeKind[]])).max(20) }));
+    const { off } = await read(request, z.object({ off: z.array(z.enum(Object.keys(noticeKinds) as [NoticeKind, ...NoticeKind[]])).max(40) }));
     await db((tx) => tx`update users set notices_off = ${off} where id = ${user.id}`);
     return { ok: true };
   },

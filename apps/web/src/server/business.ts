@@ -8,6 +8,8 @@ import { readUpload } from "./storage.ts";
 import { series as seriesNames, type Series } from "../lib/features.ts";
 import { csv } from "./report.ts";
 import { HttpError } from "./security.ts";
+import { poLevel, termsIn } from "./terms.ts";
+import type { Terms } from "../lib/po.ts";
 import { belowMargin, financialYear, GSTIN, lineGst, lineTaxable, payMethods, sources, states, totals, type Line, type Mode } from "../lib/money.ts";
 
 const text = z.string().trim().max(2000);
@@ -21,7 +23,7 @@ const lineIn = z.object({
   product_id: z.uuid().nullable(), name, hsn: z.string().trim().max(8), qty: z.number().int().min(1).max(100000),
   price: paise, gst_pct: z.number().min(0).max(40), discount_pct: pct,
 });
-const quoteIn = z.object({ customer_id: z.uuid(), export: z.boolean(), lines: z.array(lineIn).min(1).max(50), notes: text, valid_until: z.iso.date() });
+const quoteIn = z.object({ terms: termsIn.default({}), customer_id: z.uuid(), export: z.boolean(), lines: z.array(lineIn).min(1).max(50), notes: text, valid_until: z.iso.date() });
 const paymentIn = z.object({ amount: paise.min(1), paid_on: z.iso.date(), method: z.enum([...payMethods, "Bank"]), note: text });
 const billIn = z.object({
   payee: name, category: name, source: z.enum(["", ...sources]), amount: paise.min(1), gst: paise,
@@ -50,7 +52,7 @@ async function openDay(tx: Tx, ...days: (string | null)[]) {
   }
 }
 /** The counter row stays locked until commit, so numbers have no gaps or repeats. */
-async function nextNumber(tx: Tx, user: User, kind: Series) {
+export async function nextNumber(tx: Tx, user: User, kind: Series | "PUR") {
   const [b] = await tx`select series->>${kind} as prefix from business`;
   const prefix = b?.prefix || kind;
   const series = `${prefix}/${financialYear(today())}`;
@@ -60,7 +62,7 @@ async function nextNumber(tx: Tx, user: User, kind: Series) {
 }
 
 const quoteCols = (tx: Tx) => tx`q.id, q.number, q.customer_id, q.status, q.export, q.lines, q.taxable::float8, q.gst::float8, q.total::float8, q.cost::float8,
-  (q.needs_approval and q.approved_by is null) as blocked, q.notes, q.lost_reason, q.valid_until::text, q.created_at, c.name as customer, c.company, u.name as author,
+  (q.needs_approval and q.approved_by is null) as blocked, q.notes, q.terms, q.lost_reason, q.valid_until::text, q.created_at, c.name as customer, c.company, u.name as author,
   (select i.id from invoices i where i.quote_id = q.id and i.cancelled_at is null) as invoice_id,
   (select coalesce(sum(p.amount), 0)::float8 from payments p where p.quote_id = q.id and p.voided_at is null) as paid`;
 /** Only an admin sees what things cost. */
@@ -82,7 +84,7 @@ async function priced(tx: Tx, user: User, b: z.infer<typeof quoteIn>) {
   const lines: Line[] = b.lines.map((l) => ({ ...l, cost: l.product_id ? costs.get(l.product_id) ?? 0 : 0 }));
   const needs = belowMargin(lines, (await company(tx)).min_margin);
   return {
-    customer_id: b.customer_id, export: b.export, lines: tx.json(lines), notes: b.notes, valid_until: b.valid_until, ...totals(lines, b.export),
+    customer_id: b.customer_id, export: b.export, lines: tx.json(lines), notes: b.notes, terms: tx.json(b.terms), valid_until: b.valid_until, ...totals(lines, b.export),
     needs_approval: needs, asked_at: needs ? new Date() : null, approved_at: null, approved_by: needs && user.role === "admin" ? user.id : null,
   };
 }
@@ -129,6 +131,14 @@ export async function marketing(tx: Tx, limit: number) {
   };
 }
 const quoted = (tx: Tx, customer: string) => tx`update customers set stage = 'quoted' where id = ${customer} and stage in ('new','qualified')`;
+/** The order starts here, whether someone pressed "accepted" or accepted a purchase order. */
+export async function acceptQuote(tx: Tx, user: User, q: { id: string; customer_id: string; terms: Terms }) {
+  const [{ number }] = await tx`update quotes set status = 'accepted', accepted_at = now(), lost_reason = '' where id = ${q.id} returning number`;
+  await tx`update customers set stage = 'won' where id = ${q.customer_id}`;
+  const promised_on = q.terms.delivery_days ? addDays(today(), q.terms.delivery_days) : null;
+  const [order] = await tx`insert into orders ${tx({ tenant_id: user.tenant_id, quote_id: q.id, number, promised_on })} returning id`;
+  await tx`insert into order_events ${tx({ tenant_id: user.tenant_id, order_id: order.id, stage: "confirmed", by_user: user.id })}`;
+}
 /** A draft counts as sent once the customer has it. */
 export async function markSent(tx: Tx, id: string) {
   const [q] = await tx`update quotes set status = 'sent' where id = ${id} and status = 'draft' returning customer_id`;
@@ -232,6 +242,8 @@ export const businessRoutes: Record<string, Handler> = {
       const q = await findQuote(tx, user, id, true);
       if (q.status !== "draft") throw new HttpError(409, "Only a draft can be changed. Choose Make changes first.");
       await tx`update quotes set ${tx(await priced(tx, user, b))} where id = ${id}`;
+      const po = await poLevel(tx, await findQuote(tx, user, id) as never);
+      if (po) await tx`update purchase_orders set level = ${po.level} where quote_id = ${id}`;
     });
     return { ok: true };
   },
@@ -250,9 +262,18 @@ export const businessRoutes: Record<string, Handler> = {
       if (b.status === "sent" && q.blocked) throw new HttpError(409, "This price is below the lowest margin. An admin must approve it first.");
       if (b.status === "lost" && !b.reason) throw new HttpError(422, "Write why the order was lost.");
       if (q.status === "accepted" && (q.invoice_id || q.paid)) throw new HttpError(409, "This order already has a payment or an invoice.");
-      await tx`update quotes set status = ${b.status}, accepted_at = ${b.status === "accepted" ? new Date() : null}, lost_reason = ${b.status === "lost" ? b.reason : ""} where id = ${id}`;
+      if (b.status === "accepted") {
+        const po = await poLevel(tx, q as never);
+        if (po && po.level !== "ok") throw new HttpError(409, "The purchase order doesn't match this quotation. Accept it from the purchase order check.");
+        return acceptQuote(tx, user, q as never);
+      }
+      if (q.status === "accepted") {
+        await tx`delete from orders where quote_id = ${id} and stage in ('confirmed', 'material') and materials_used_at is null`;
+        if ((await tx`select 1 from orders where quote_id = ${id}`).length) throw new HttpError(409, "Production has already started on this order.");
+        await tx`update purchase_orders set accepted_by = null, accepted_at = null where quote_id = ${id}`;
+      }
+      await tx`update quotes set status = ${b.status}, accepted_at = null, lost_reason = ${b.status === "lost" ? b.reason : ""} where id = ${id}`;
       if (b.status === "sent") await quoted(tx, q.customer_id);
-      if (b.status === "accepted") await tx`update customers set stage = 'won' where id = ${q.customer_id}`;
     });
     return { ok: true };
   },

@@ -71,7 +71,7 @@ it("respects a stop for quotations", async () => {
 it("asks Meta only for missing templates and carries on after a refusal", async () => {
   existing = [{ name: "machineos_payment_due_v1", language: "en", status: "APPROVED", category: "UTILITY" }];
   const r = await call(boss, "POST reminders/templates", "", { languages: ["en"] }) as { sent: number; problems: string[] };
-  assert.deepEqual([r.sent, r.problems.length, posts.length], [2, 1, 3]);
+  assert.deepEqual([r.sent, r.problems.length, posts.length], [3, 1, 4]);
   await assert.rejects(call(sales, "POST reminders/templates", "", { languages: ["en"] }), refused(403));
 });
 it("creates a new template, and stops mistakes before Meta sees them", async () => {

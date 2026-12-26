@@ -1,5 +1,5 @@
 /** What the activity log records: the sentence shown, and what the change was about. */
-export type Subject = "customers" | "tasks" | "quotes" | "invoices" | "payments" | "bills" | "products" | "users" | "workers" | "chats" | "invites";
+export type Subject = "customers" | "tasks" | "quotes" | "invoices" | "payments" | "bills" | "products" | "users" | "workers" | "chats" | "invites" | "orders" | "machines" | "materials" | "supplier_orders";
 export const activities: Record<string, readonly [label: string, subject?: Subject]> = {
   "POST auth/login": ["Signed in"], "POST auth/reset-password": ["Reset their password"], "POST auth/password": ["Changed their password"], "POST auth/invite/accept": ["Joined from an invite"],
   "POST auth/two-step/on": ["Turned on two-step login"], "POST auth/two-step/off": ["Turned off two-step login"], "POST auth/logout-others": ["Signed out their other devices"], "PATCH auth/me": ["Changed their name"],
@@ -14,6 +14,12 @@ export const activities: Record<string, readonly [label: string, subject?: Subje
   "PUT business": ["Changed company details"], "POST business/logo": ["Changed the logo"], "DELETE business/logo": ["Removed the logo"], "PUT business/series": ["Changed document numbers"],
   "PUT setup": ["Changed the parts in use"], "PUT setup/names": ["Changed stage names or extra fields"], "POST setup/sample": ["Added sample data"], "DELETE setup/sample": ["Removed sample data"],
   "PUT whatsapp": ["Changed the WhatsApp connection"], "POST whatsapp/templates": ["Made a message template"], "POST whatsapp/templates/fix": ["Fixed a message template"], "POST reminders/templates": ["Sent reminder templates for approval"], "POST reminders/:id/send": ["Sent a reminder"],
+  "PUT automation": ["Changed automatic sending"], "PUT reminders/:id/automatic": ["Changed automatic reminders for a customer", "customers"],
+  "PUT quotes/:id/po": ["Checked a purchase order", "quotes"], "DELETE quotes/:id/po": ["Removed a purchase order", "quotes"], "POST quotes/:id/po/accept": ["Accepted a purchase order", "quotes"],
+  "PATCH orders/:id": ["Changed an order's date", "orders"], "POST orders/:id/stage": ["Moved an order", "orders"],
+  "POST machines": ["Added a machine", "machines"], "POST machines/import": ["Imported machines"], "PATCH machines/:id": ["Changed a machine", "machines"], "POST machines/:id/serviced": ["Serviced a machine", "machines"],
+  "POST stock/materials": ["Changed the material list"], "PATCH stock/materials/:id": ["Changed a material", "materials"], "POST stock/materials/:id/move": ["Changed stock", "materials"], "PUT stock/recipes/:id": ["Changed what a product uses", "products"],
+  "POST stock/orders": ["Ordered from a supplier", "supplier_orders"], "POST stock/orders/:id/close": ["Closed a supplier order", "supplier_orders"],
   "POST attendance": ["Marked attendance"], "POST attendance/rest": ["Marked attendance"], "POST attendance/workers": ["Added a worker", "workers"], "PATCH attendance/workers/:id": ["Changed a worker", "workers"],
   "POST support": ["Allowed support to look for 24 hours"], "DELETE support": ["Stopped support from looking"], "support/open": ["Opened the company to look"],
   "POST chats": ["Started a chat", "chats"], "PATCH chats/:id": ["Changed a group", "chats"], "POST chats/:id/members": ["Added people to a group", "chats"], "POST chats/:id/remove": ["Removed someone from a group", "chats"], "POST chats/:id/leave": ["Left a group", "chats"],
@@ -22,6 +28,7 @@ export const activities: Record<string, readonly [label: string, subject?: Subje
 export const unlogged = [
   "POST customers/:id/messages", "POST customers/:id/files", "POST customers/:id/template", "POST customers/:id/template-file", "POST customers/:id/seen", "POST tasks/:id/files",
   "POST chats/:id/messages", "POST chats/:id/files", "POST chats/:id/seen", "POST notices/seen", "PUT notices/off",
+  "POST customers/:id/inquiry", "POST quotes/:id/po/read", "POST quotes/:id/po/file",
   "POST auth/two-step/start", "POST auth/confirm", "POST auth/verify",
 ];
 export const fieldNames: Record<string, string> = {

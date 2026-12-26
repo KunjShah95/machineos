@@ -15,6 +15,11 @@ import { reminderRoutes } from "./reminders.ts";
 import { documentRoutes } from "./documents.ts";
 import { chatRoutes, fillGroupAdmins, unreadChats } from "./chats.ts";
 import { sql, tenantDb } from "./db.ts";
+import { inquiryRoutes } from "./inquiry.ts";
+import { machineRoutes, publicMachine, requestService } from "./machines.ts";
+import { orderRoutes, publicOrder } from "./orders.ts";
+import { poRoutes } from "./po.ts";
+import { stockRoutes } from "./stock.ts";
 import { extraIn, type Handler, must, orConflict, read } from "./http.ts";
 import { hashPassword, HttpError, seal, sha256 } from "./security.ts";
 import { INLINE, load, readUpload, remove, save } from "./storage.ts";
@@ -50,6 +55,11 @@ const routes: Record<string, Handler> = {
   ...setupRoutes,
   ...accountRoutes,
   ...activityRoutes,
+  ...inquiryRoutes,
+  ...poRoutes,
+  ...orderRoutes,
+  ...machineRoutes,
+  ...stockRoutes,
   "GET team": ({ user, db }) => db((tx) => user.role === "admin"
     ? tx`select id, name, email, role, active, two_step from users order by active desc, created_at`
     : tx`select id, name, role, active from users where active order by created_at`),
@@ -310,6 +320,13 @@ const routes: Record<string, Handler> = {
   },
 };
 
+/** Pages opened from a link or a code, without signing in. The long random token is the key. */
+const publicRoutes: Record<string, (r: Request, query: URLSearchParams) => Promise<unknown>> = {
+  "GET public/track": (_, query) => publicOrder(query, sql),
+  "GET public/machine": (_, query) => publicMachine(query),
+  "POST public/machine": (r) => requestService(r),
+};
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 /** For a test that every change is either logged or left out on purpose. */
@@ -325,6 +342,7 @@ export async function handle(request: Request): Promise<Response> {
     route = `${request.method} ${path}`;
     if (path.startsWith("owner/")) return await handleOwner(request, route, id);
     if (Object.hasOwn(openRoutes, route)) return await openRoutes[route](request);
+    if (Object.hasOwn(publicRoutes, route)) return Response.json(await publicRoutes[route](request, url.searchParams), { headers: { "Cache-Control": "no-store" } });
     if (!Object.hasOwn(routes, route)) throw new HttpError(404, "Not found.");
     const token = cookieToken(request);
     const [user] = token ? await sql<User[]>`select * from session_lookup(${sha256(token)})` : [];

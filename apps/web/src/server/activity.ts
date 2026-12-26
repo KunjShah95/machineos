@@ -4,7 +4,7 @@ import { tenantDb, type Tx } from "./db.ts";
 import type { Handler } from "./http.ts";
 import { activities, keptValues, type Subject } from "../lib/activity.ts";
 
-const names: Record<Subject, string> = { customers: "name", tasks: "title", quotes: "number", invoices: "number", payments: "number", bills: "number", products: "name", users: "name", workers: "name", chats: "name", invites: "email" };
+const names: Record<Subject, string> = { customers: "name", tasks: "title", quotes: "number", invoices: "number", payments: "number", bills: "number", products: "name", users: "name", workers: "name", chats: "name", invites: "email", orders: "number", machines: "serial", materials: "name", supplier_orders: "number" };
 export const subjectName = async (tx: Tx, route: string, id: string): Promise<string> => {
   const table = activities[route]?.[1];
   return table && id ? (await tx`select ${tx(names[table])} as name from ${tx(table)} where id = ${id}`)[0]?.name ?? "" : "";

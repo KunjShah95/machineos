@@ -9,6 +9,7 @@ import { byHsn, longDay, paperPdf, reportPdf, slipPdf, type Buyer, type Seller }
 import { reportCsv, reportXlsx, type Report } from "./report.ts";
 import { HttpError } from "./security.ts";
 import { uploadMedia } from "./whatsapp.ts";
+import { termLines } from "../lib/po.ts";
 import { rupees, states, type Line, type Mode } from "../lib/money.ts";
 
 type Made = { number: string; pdf: () => Promise<Buffer>; customer?: string };
@@ -23,7 +24,7 @@ const papers: Record<string, (tx: Tx, user: User, id: string) => Promise<Made>> 
     if (q.blocked) throw new HttpError(409, "This price is below the lowest margin. An admin must approve it first.");
     const seller = await letter(tx);
     const [buyer] = await tx<Buyer[]>`select name, company, address, city, phone, gstin, state_code from customers where id = ${q.customer_id}`;
-    return { number: q.number, customer: q.customer_id, pdf: () => paperPdf({ title: "Quotation", number: q.number, dates: [["Date", q.created_at], ["Valid until", q.valid_until]], seller, buyer, lines: q.lines, mode: q.export ? "export" : null, gst: q.gst, total: q.total, notes: q.notes }) };
+    return { number: q.number, customer: q.customer_id, pdf: () => paperPdf({ title: "Quotation", number: q.number, dates: [["Date", q.created_at], ["Valid until", q.valid_until]], seller, buyer, lines: q.lines, mode: q.export ? "export" : null, gst: q.gst, total: q.total, notes: [...termLines(q.terms), q.notes].filter(Boolean).join("\n") }) };
   },
   invoices: async (tx, user, id) => {
     only(user, "admin", "accounts");

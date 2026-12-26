@@ -11,7 +11,7 @@ import type { Tx } from "./db.ts";
 import type { Settings } from "../lib/features.ts";
 import { HttpError } from "./security.ts";
 
-export type User = { id: string; tenant_id: string; name: string; role: "admin" | "sales" | "service" | "marketing" | "accounts"; company: string; kind: string; parts: string[]; settings: Settings; support: string | null };
+export type User = { id: string; tenant_id: string; name: string; role: "admin" | "sales" | "service" | "marketing" | "accounts"; company: string; kind: string; parts: string[]; settings: Settings; support: string | null; /** The daily run, not a person: its messages carry nobody's name. */ auto?: boolean };
 
 export const seesCustomer = (tx: Tx, user: User) =>
   user.role === "admin" ? tx`true`
@@ -29,6 +29,7 @@ export const seesTask = (tx: Tx, user: User) =>
 export const seesFile = (tx: Tx, user: User) => tx`(
   exists (select 1 from tasks t where t.id = f.task_id and ${seesTask(tx, user)})
   or exists (select 1 from messages m join customers c on c.id = m.customer_id where m.id = f.message_id and ${seesCustomer(tx, user)})
+  or exists (select 1 from quotes q join customers c on c.id = q.customer_id where q.id = f.quote_id and ${seesQuote(tx, user)})
   or exists (select 1 from chat_messages m join chat_members me on me.chat_id = m.chat_id and me.user_id = ${user.id} and m.seq > me.since where m.id = f.chat_message_id))`;
 
 export function only(user: User, ...roles: User["role"][]) {

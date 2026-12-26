@@ -18,6 +18,10 @@ export const noticeKinds = {
   payment: { part: "money", roles: ["admin", "sales", "accounts"], label: "Payments received", text: "{who} paid", href: quote },
   invoice_late: { part: "money", roles: books, label: "Late invoices", text: "Payment from {who} is late", href: quote },
   bill_due: { part: "money", roles: books, label: "Bills to pay", text: "Pay {who} soon", href: () => "/money" },
+  po: { part: "orders", roles: ["admin"], label: "Purchase orders to check", text: "The purchase order from {who} changed something", href: quote },
+  order_late: { part: "orders", roles: ["admin", "sales"], label: "Late orders", text: "The order for {who} is past its date", href: (id: string) => `/orders?o=${id}` },
+  request: { part: "service", roles: ["admin"], label: "Service requests", text: "New service request from {who}", href: task },
+  stock: { part: "stock", roles: books, label: "Low material", text: "{who} is running low", href: () => "/stock" },
   lead: { part: "marketing", roles: ["marketing"], label: "New customers without a source", text: "Where did {who} come from?", href: () => "/marketing" },
 } as const satisfies Record<string, Kind>;
 export type NoticeKind = keyof typeof noticeKinds;
