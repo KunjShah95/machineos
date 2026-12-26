@@ -6,29 +6,15 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
+import { migrate } from "./migrate.mjs";
 
 const PORT = 5544;
 const data = path.resolve(".data/pg");
 const bin = (name) => path.join(process.env.PGBIN ?? (process.platform === "win32" ? "C:/Program Files/PostgreSQL/18/bin" : ""), name);
 const running = () => { try { execFileSync(bin("pg_ctl"), ["-D", data, "status"], { stdio: "ignore" }); return true; } catch { return false; } };
-
-async function migrate(url) {
-  const sql = postgres(url, { max: 1, onnotice: () => {} });
-  await sql`create table if not exists migrations (name text primary key, at timestamptz default now())`;
-  for (const name of readdirSync("db").filter((f) => f.endsWith(".sql")).sort()) {
-    const [done] = await sql`select 1 from migrations where name = ${name}`;
-    if (done) continue;
-    await sql.begin(async (tx) => {
-      await tx.unsafe(readFileSync(path.join("db", name), "utf8"));
-      await tx`insert into migrations (name) values (${name})`;
-    });
-    console.log(`Applied ${name} to ${new URL(url).pathname.slice(1)}`);
-  }
-  await sql.end();
-}
 
 if (process.argv[2] === "stop") {
   if (running()) execFileSync(bin("pg_ctl"), ["-D", data, "-m", "fast", "stop"], { stdio: "inherit" });

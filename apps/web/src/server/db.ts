@@ -1,9 +1,10 @@
 import postgres from "postgres";
+import { connection } from "./connect.ts";
 import { env } from "./env.ts";
 
 // Survives hot reloads in development, which would otherwise leak connections.
 const store = globalThis as unknown as { machineosSql?: postgres.Sql };
-export const sql = (store.machineosSql ??= postgres(env.databaseUrl, { max: 10, onnotice: () => {} }));
+export const sql = (store.machineosSql ??= postgres(env.databaseUrl, { max: env.databasePool, ...connection(env.databaseUrl), onnotice: () => {} }));
 
 export type Tx = postgres.TransactionSql;
 
