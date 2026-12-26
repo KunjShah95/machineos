@@ -1,0 +1,20 @@
+export const env = {
+  databaseUrl: process.env.DATABASE_URL || "postgres://machineos_app:dev-only@127.0.0.1:5544/machineos",
+  storageDir: process.env.STORAGE_DIR || ".data/files",
+  /** 32 random bytes, base64. Encrypts WhatsApp tokens at rest. */
+  tokenKey: process.env.TOKEN_KEY || "",
+  /** Meta app > App settings > Basic > App secret. */
+  metaAppSecret: process.env.META_APP_SECRET || "",
+  /** Any random string. Type the same one into Meta's webhook form. */
+  metaVerifyToken: process.env.META_VERIFY_TOKEN || "",
+  graphVersion: process.env.GRAPH_VERSION || "v27.0",
+  maxUploadMb: 25,
+  /** Where links in emails point. Never taken from the request, which an attacker could change. */
+  siteUrl: (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, ""),
+  resendKey: process.env.RESEND_API_KEY || "",
+  emailFrom: process.env.EMAIL_FROM || "",
+  /** Without a Resend key, emails are saved here instead. */
+  emailDir: process.env.EMAIL_DIR || ".data/emails",
+  /** How long "forgot password" always takes. */
+  answerAfterMs: Number(process.env.ANSWER_AFTER_MS || 1500),
+};
