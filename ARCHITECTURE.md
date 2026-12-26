@@ -1,7 +1,7 @@
 # MachineOS — Architecture
 
 > **Current state, 26 December 2026.** The product is one Next.js 16 app in `apps/web`: pages, API route handlers and the WhatsApp webhook, with PostgreSQL 18. There is no Python or FastAPI service. Where the diagram, file names or stack below mention Python, read the same idea in TypeScript: the rules still apply, the language changed.
-> Sign-in uses a random session token in an httpOnly cookie, with only its hash stored. There are no JWTs. Files are stored on the server's disk. There is no job queue yet.
+> Sign-in uses a random session token in an httpOnly cookie, with only its hash stored. There are no JWTs. Files are stored on the server's disk. There is no job queue: a timer in the server runs the daily work (`src/server/jobs.ts`).
 > `apps/web/README.md` says what is built and how to run it.
 
 **Target:** Vertical SaaS for industrial machinery manufacturers and exporters, designed with Gabbar Engineering (Vatva GIDC, Ahmedabad) as the first design partner.

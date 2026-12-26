@@ -24,7 +24,27 @@ Demo sign-ins, one per role: `demo@machineos.test` (admin), `sales@machineos.tes
 
 Sending and receiving have only been tested against a fake of Meta's API so far.
 
+## What runs by itself
+
+`src/instrumentation.ts` starts a check every 5 minutes. For each company that switched it on (Reminders, "Automatic"), it sends the due reminders once a day and makes tasks for machines due for service. The database hands each company to one server only, so two servers never send twice. It needs a server that stays on: with serverless hosting, call `tick()` in `src/server/jobs.ts` from a scheduled job instead.
+
+Limits, all in `sendDue`: only wording Meta approved, between 8 AM and 8 PM India time, one message per customer per day, at most 50 per company per day, never after STOP, and follow-ups only to people who have written to you.
+
+## AI reading
+
+Off until `AI_KEY` and `AI_MODEL` are in `.env.local` **and** an admin ticks "AI reading" in Settings. Any service with an OpenAI-style chat endpoint works. It reads WhatsApp inquiries and purchase orders into a form. It never sets a price, accepts an order or sends a message. Customer names and your prices are not added to an inquiry request, but the messages themselves are sent.
+
+It has only been tested against a stand-in so far, not a real AI service. PDF reading depends on the service you choose. Pasted text always works.
+
+## Before you print QR codes
+
+The code on each machine contains `NEXT_PUBLIC_SITE_URL`. Set it to your final web address and rebuild first. Codes printed with another address stop working when it changes.
+
 ## Where things are
+
+- `src/server/po.ts`, `src/lib/po.ts`: purchase order check. `orders.ts`: stages and tracking page. `machines.ts`: QR and service. `stock.ts`: material, what products use, supplier orders.
+- `src/server/ai.ts`: the only file that talks to the AI service, with a daily limit per company
+- `src/app/(public)`: pages opened from a link or a QR code, without signing in
 
 - `src/server/routes.ts`: every API route. `whatsapp.ts`: Meta. `security.ts`: passwords, sessions, encryption.
 - `src/server/access.ts`: what each role can see and change. `chats.ts`: team chats and groups.
@@ -32,7 +52,7 @@ Sending and receiving have only been tested against a fake of Meta's API so far.
 - `db/*.sql`: schema, applied in name order. Each workspace is separated by row-level security.
 - `src/components/crm/`: CRM screens. `page.tsx` holds the slide between pages.
 - `src/lib/keep.ts`: autosave, unsent drafts, remembered search and scroll
-- `src/lib/i18n-text.ts`: English, Hindi and Gujarati text. **Drafted, not yet checked by a native speaker.**
+- `src/lib/i18n-*.ts`: English, Hindi and Gujarati text. **Drafted, not yet checked by a native speaker.**
 - `src/components/home/`, `cloth*.tsx`: marketing pages and the fabric effect
 - `src/lib/pilot.ts`: pilot price, limits and FAQ text
 

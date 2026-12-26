@@ -2,6 +2,8 @@
 
 > **Changed on 26 December 2026:** everything is built in one Next.js app, not FastAPI. Read `core/*.py` below as TypeScript modules in `apps/web/src`, and see the note at the top of `ARCHITECTURE.md`. Goals and test requirements still apply.
 
+> **Built by 26 December 2026:** automatic reminders, AI reading of inquiries, purchase order check, order stages with a tracking page, machine register with QR service requests, and stock with supplier orders. The list of what comes next is in [What to build next](#what-to-build-next).
+
 **Timeline:** 16 weeks (8 phases × 2 weeks), ~20–25 hours/week solo effort ≈ 340–400 hours.
 **Companion document:** `ARCHITECTURE.md`.
 **Scope strategy:** build the multi-tenant core first, then layers that produce a compelling demo, then operational depth. Each phase ends with something showable.
@@ -222,6 +224,73 @@
 
 ---
 
+## What to build next
+
+In this order. Each step uses data that the steps before it already collect. A person keeps the final say on prices, discounts, accepted orders and payments to suppliers.
+
+### 1. Make what exists work with real services
+
+| Task | Why first | Needs from you |
+|---|---|---|
+| Real WhatsApp number, templates approved by Meta | Reminders and order updates can't go out without it | Meta business account, native speakers to read the Hindi and Gujarati text |
+| Real AI key, then a test on 20 real inquiries and 10 real purchase orders | Accuracy is unknown until real papers are tried | Paid AI key, sample papers |
+| Opening stock, and what each product uses | Low-stock alerts are only as right as this list | Store count and material list |
+
+### 2. Manufacturing floor (every type of factory)
+
+| Feature | Time it saves |
+|---|---|
+| Job card per order, with steps. A worker scans a QR code to start and finish a step | Nobody walks the floor to ask "where is this order?" |
+| Quality checklist with photos before dispatch | Fewer returns, and proof when a customer complains |
+| Breakdown log for your own machines, with service dates | Fewer surprise stops. Reuses the machine register |
+| Scrap and rework by reason | Shows which step wastes the most material |
+| Delivery date suggested from open orders | Fewer promises that can't be kept |
+
+### 3. Accounts and government
+
+| Integration | Notes |
+|---|---|
+| Tally export of invoices, payments and bills | Start with a file to import. A live link comes later |
+| E-invoice and e-way bill | Through a GST service provider. Check the current turnover and value limits with your accountant |
+| Payment link on the reminder, marked as paid by itself | Razorpay or Cashfree. The UPI ID is already on the invoice |
+| Bank statement matching | Suggests which invoice a payment belongs to. A person confirms |
+
+### 4. More inquiries in one place (B2B)
+
+| Integration | Notes |
+|---|---|
+| IndiaMART and TradeIndia leads | Each new lead becomes a customer. Needs a paid seller account with API access |
+| Website form and email | Same inbox and the same AI reading |
+| Dealer sign-in | Dealers see their own price list, orders and tracking |
+| Export papers | Proforma, packing list, shipping checklist, other currencies |
+| Supplier price comparison | Ask three suppliers, see the answers side by side |
+
+### 5. Selling through shops (B2C)
+
+| Feature | Notes |
+|---|---|
+| Orders from distributors on WhatsApp | The purchase order check already does the hard part |
+| Schemes, discounts and claims | The biggest source of disputes with distributors |
+| Batch number and expiry date | Needed for food, medicine and cosmetics, and for recalls |
+| Demand forecast from past sales | Useful only after about a year of orders |
+
+### 6. Selling direct to people (D2C)
+
+| Integration | Notes |
+|---|---|
+| Shopify, Amazon and Flipkart orders | One stock count for every channel, so nothing is sold twice |
+| Cash-on-delivery confirmation on WhatsApp | Fewer parcels that come back |
+| Courier booking and tracking | Shiprocket or similar. Uses the order stages and tracking page |
+| Returns with a reason and a photo | Shows which product or courier causes them |
+| Reviews and questions answered with AI drafts | A person sends each answer |
+
+### Not planned
+
+- AI that sends prices or accepts orders without a person. One wrong price costs more than the time saved.
+- Sensors on machines. Begin with the breakdown log, then decide if the cost makes sense.
+
+---
+
 ## Immediate next action
 
-Run **Phase 0, days 1–3**, and verify the actual Gabbar Engineering catalogue from their official site before seeding any model numbers. Everything else depends on that data being accurate.
+Connect a real WhatsApp number and an AI key (step 1 above). In parallel, verify the actual Gabbar Engineering catalogue from their official site before seeding any model numbers. Everything else depends on that data being accurate.
