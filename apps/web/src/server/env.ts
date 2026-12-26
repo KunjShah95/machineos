@@ -13,10 +13,10 @@ export const env = {
   siteUrl: (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, ""),
   resendKey: process.env.RESEND_API_KEY || "",
   emailFrom: process.env.EMAIL_FROM || "",
-  /** Any service with an OpenAI-style chat endpoint: Gemini, OpenAI, Groq. Reading is off until a key and a model are set. */
-  aiUrl: (process.env.AI_URL || "https://generativelanguage.googleapis.com/v1beta/openai").replace(/\/$/, ""),
+  /** OpenRouter, or any service with an OpenAI-style chat endpoint. Reading is off until a key is set. */
+  aiUrl: (process.env.AI_URL || "https://openrouter.ai/api/v1").replace(/\/$/, ""),
   aiKey: process.env.AI_KEY || "",
-  aiModel: process.env.AI_MODEL || "",
+  aiModel: process.env.AI_MODEL || "anthropic/claude-haiku-5.5",
   /** Requests one company can make in a day, so a mistake can't run up a bill. */
   aiDaily: Number(process.env.AI_DAILY_LIMIT || 200),
   /** Without a Resend key, emails are saved here instead. */

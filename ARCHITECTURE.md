@@ -51,7 +51,7 @@ These five rules govern every technical decision in the project.
 │                                                           │                │
 │                                          ┌────────────────▼───────────────┐ │
 │                                          │ LLM provider adapter           │ │
-│                                          │ Gemini / OpenAI / Groq (swap)  │ │
+│                                          │ OpenRouter (swap any model)    │ │
 │                                          └────────────────────────────────┘ │
 └───────────┬──────────────────────────────────┬─────────────────────────────┘
             │                                  │
@@ -77,7 +77,7 @@ These five rules govern every technical decision in the project.
 | Database | PostgreSQL 18 with row-level security; full-text and `pgvector` when search needs them | One datastore; the database itself keeps workspaces apart |
 | Storage | Server disk now; an S3-compatible store before running more than one server | Nothing extra to operate during the pilot |
 | Jobs | Work after the response for media copies; a Postgres-backed queue when reminders and extraction arrive | No Redis to run |
-| LLM | Provider adapter (default Gemini Flash for cost; swap to OpenAI/Groq) | Indian SME price sensitivity; no vendor lock-in |
+| LLM | OpenRouter (default Claude Haiku 5.5 for cost; swap model with one setting) | Indian SME price sensitivity; no vendor lock-in |
 | PDF generation | To be chosen in TypeScript when quotations are built | Must print Gujarati and Hindi correctly |
 | QR codes | `qrcode` library → SVG/PNG; token is random URL-safe string | Printable on machine nameplates; no IoT hardware |
 | Auth | Random session token in an httpOnly cookie, hash stored in PostgreSQL, scrypt passwords, roles | Sessions can be ended at once; add TOTP for admin later |

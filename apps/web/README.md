@@ -32,9 +32,9 @@ Limits, all in `sendDue`: only wording Meta approved, between 8 AM and 8 PM Indi
 
 ## AI reading
 
-Off until `AI_KEY` and `AI_MODEL` are in `.env.local` **and** an admin ticks "AI reading" in Settings. Any service with an OpenAI-style chat endpoint works. It reads WhatsApp inquiries and purchase orders into a form. It never sets a price, accepts an order or sends a message. Customer names and your prices are not added to an inquiry request, but the messages themselves are sent.
+Off until `AI_KEY`, an [OpenRouter](https://openrouter.ai/settings/keys) key, is in `.env.local` **and** an admin ticks "AI reading" in Settings. The default model is `anthropic/claude-haiku-5.5`; change it with `AI_MODEL`. Requests go only to hosts that OpenRouter lists as not collecting data. `AI_URL` switches to another service with an OpenAI-style chat endpoint. It reads WhatsApp inquiries and purchase orders into a form. It never sets a price, accepts an order or sends a message. Customer names and your prices are not added to an inquiry request, but the messages themselves are sent.
 
-It has only been tested against a stand-in so far, not a real AI service. PDF reading depends on the service you choose. Pasted text always works.
+It has only been tested against a stand-in so far, not a real AI service. PDF reading needs a model that accepts files. Pasted text always works.
 
 ## Before you print QR codes
 

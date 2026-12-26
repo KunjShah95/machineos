@@ -1,15 +1,15 @@
 /** What the AI may and may not put on screen. The AI service is faked. */
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
-process.env.AI_KEY = "k"; process.env.AI_MODEL = "test-model"; process.env.AI_URL = "https://ai.test/v1"; process.env.AI_DAILY_LIMIT = "6";
+process.env.AI_KEY = "k"; delete process.env.AI_MODEL; delete process.env.AI_URL; process.env.AI_DAILY_LIMIT = "6";
 import { company, day } from "./testing.ts";
 const { sql } = await import("./db.ts");
 let c: Awaited<ReturnType<typeof company>>, customer = "", answer: unknown, status = 200;
-const realFetch = globalThis.fetch, asked: { response_format: { json_schema: { schema: object; strict: boolean } }; messages: { content: unknown }[] }[] = [];
+const realFetch = globalThis.fetch, asked: { model: string; provider: object; response_format: { json_schema: { schema: object; strict: boolean } }; messages: { content: unknown }[] }[] = [];
 const on = ["quotes", "ai", "orders"];
 before(async () => {
   c = await company("sales", "service");
-  globalThis.fetch = (async (url: string, init: RequestInit) => { assert.equal(url, "https://ai.test/v1/chat/completions"); asked.push(JSON.parse(String(init.body))); return Response.json({ choices: [{ message: { content: typeof answer === "string" ? answer : JSON.stringify(answer) } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }, { status }); }) as typeof fetch;
+  globalThis.fetch = (async (url: string, init: RequestInit) => { assert.equal(url, "https://openrouter.ai/api/v1/chat/completions"); asked.push(JSON.parse(String(init.body))); return Response.json({ choices: [{ message: { content: typeof answer === "string" ? answer : JSON.stringify(answer) } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }, { status }); }) as typeof fetch;
   customer = (await c.call("sales", "POST", "customers", { name: "Hitesh", phone: `9196${String(Date.now()).slice(-8)}` })).data.id;
   await c.call("admin", "POST", "products", [{ name: "ST 100", hsn: "", price: 100000, cost: 50000, gst_pct: 18 }]);
   await c.db((tx) => tx`insert into messages ${tx({ tenant_id: c.tenant, customer_id: customer, direction: "in", kind: "text", body: "FIBC bag ke liye 5 ST-100 chahiye, delivery Surat", status: "received" })}`);
@@ -32,6 +32,9 @@ it("keeps only what the customer really wrote", async () => {
   const sent = JSON.stringify(asked[0]);
   assert.ok(sent.includes("P1: ST 100") && !sent.includes("100000") && !sent.includes("Hitesh")); // no prices or names go out
   assert.equal(asked[0].response_format.json_schema.strict, true);
+  assert.doesNotMatch(JSON.stringify(asked[0].response_format), /"(minimum|maximum)"/); // Claude refuses these in a schema
+  assert.equal(asked[0].model, "anthropic/claude-haiku-5.5");
+  assert.deepEqual(asked[0].provider, { require_parameters: true, data_collection: "deny" });
   assert.equal((await c.call("service", "POST", `customers/${customer}/inquiry`)).status, 403);
 });
 it("reads a purchase order without filling gaps", async () => {
@@ -44,7 +47,10 @@ it("reads a purchase order without filling gaps", async () => {
   assert.equal((await c.call("sales", "GET", `quotes/${q}/po`)).data.po, null); // reading saves nothing
   const form = new FormData(); form.set("file", new File(["%PDF-1.4 x"], "po.pdf", { type: "application/pdf" }));
   assert.equal((await c.call("sales", "POST", `quotes/${q}/po/read`, form)).status, 200);
-  assert.match(JSON.stringify(asked.at(-1)!.messages[1].content), /data:application\/pdf;base64/);
+  const pdf = (asked.at(-1)!.messages[1].content as { type: string; file?: { filename: string; file_data: string } }[]).at(-1)!;
+  assert.equal(pdf.type, "file");
+  assert.equal(pdf.file!.filename, "document.pdf"); // the real name can hold a customer's name
+  assert.match(pdf.file!.file_data, /^data:application\/pdf;base64,/);
 });
 it("says so when the AI fails, and stops at the daily limit", async () => {
   const go = () => c.call("sales", "POST", `customers/${customer}/inquiry`);
