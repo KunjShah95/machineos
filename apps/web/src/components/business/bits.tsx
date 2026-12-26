@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { KeyedMutator } from "swr";
 import { useT } from "@/lib/i18n";
 import type { Line, Mode } from "@/lib/money";
+import type { Terms } from "@/lib/po";
 import { Loading, Problem } from "../crm/parts";
 import { toast } from "../crm/toast";
 
@@ -12,7 +13,7 @@ export type Company = { legal_name: string; address: string; gstin: string; stat
 export type Party = { name: string; company: string; address: string; city: string; phone: string | null; gstin: string; state_code: string };
 export type Quotation = {
   id: string; number: string; customer_id: string; customer: string; company: string; author: string; status: "draft" | "sent" | "accepted" | "lost"; export: boolean; blocked: boolean;
-  lines: Line[]; taxable: number; gst: number; total: number; cost?: number; paid: number; notes: string; lost_reason: string; valid_until: string; created_at: string; invoice_id: string | null;
+  lines: Line[]; taxable: number; gst: number; total: number; cost?: number; paid: number; notes: string; terms: Terms; lost_reason: string; valid_until: string; created_at: string; invoice_id: string | null;
 };
 export type Invoice = {
   id: string; number: string; quote_id: string; customer_id: string; customer: string; company: string; mode: Mode; seller: Company; buyer: Party; lines: Line[];

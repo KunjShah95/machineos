@@ -42,6 +42,8 @@ it("turns a scan into a job for the only service person, and limits it", async (
   const bad = new FormData();
   bad.set("data", JSON.stringify(ask())); bad.set("file", new File(["%PDF-1"], "a.pdf", { type: "application/pdf" }));
   assert.equal((await c.call("nobody", "POST", "public/machine", bad)).status, 415);
+  const { handle } = await import("./routes.ts");
+  for (const headers of [{}, { "content-length": "99999999" }] as Record<string, string>[]) assert.equal((await handle(new Request("http://x/api/public/machine", { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(ask()) }))).status, 413);
   const rest = await Promise.all(Array.from({ length: 7 }, () => c.call("nobody", "POST", "public/machine", ask())));
   assert.equal(rest.filter((r) => r.status === 200).length, 4); // 5 a day, one already used
 });
@@ -54,6 +56,13 @@ it("makes one task before a service date, and sets the next date when done", asy
   assert.ok(next > day(80) && next < day(95));
   assert.equal((await due())[0].stage, "done");
   assert.deepEqual((await c.call("nobody", "GET", `public/machine?t=${token}`)).data.serviced, [day(0)]);
+});
+it("lets sample customers go even when a machine was added for one", async () => {
+  await c.call("admin", "POST", "setup/sample");
+  const [{ id }] = await c.db((tx) => tx`select id from customers where sample limit 1`);
+  const made = (await c.call("admin", "POST", "machines", { serial: "GE-S", model: "X", customer_id: id })).data.id;
+  assert.equal((await c.call("admin", "DELETE", "setup/sample")).status, 200);
+  assert.equal((await c.call("admin", "GET", `machines/${made}`)).data.customer, null);
 });
 it("closes the page when the machine or the part is switched off", async () => {
   await c.call("admin", "PATCH", `machines/${machine}`, { active: false });

@@ -10,7 +10,10 @@ export async function company(...roles: string[]) {
   const signIn = async (who: string, id: string) => { const token = randomUUID(); await sql`select session_start(${sha256(token)}, ${id})`; ids[who] = id; cookies[who] = `machineos_session=${token}`; };
   await signIn("admin", (await sql`select create_workspace('Test Works', 'Boss', ${`boss-${run}@x.test`}, 'x.x') as id`)[0].id);
   const call = async (who: string, method: string, path: string, body?: object | FormData) => {
-    const res = await handle(new Request(`http://x/api/${path}`, { method, headers: { ...(cookies[who] && { cookie: cookies[who] }), ...(body && !(body instanceof FormData) && { "content-type": "application/json" }) }, body: body instanceof FormData ? body : body && JSON.stringify(body) }));
+    const draft = new Request(`http://x/api/${path}`, { method, body: body instanceof FormData ? body : body && JSON.stringify(body) });
+    const data = body ? Buffer.from(await draft.arrayBuffer()) : undefined; // a browser sends the length, so this does too
+    const headers = { ...(cookies[who] && { cookie: cookies[who] }), ...(data && { "content-length": String(data.length), "content-type": body instanceof FormData ? draft.headers.get("content-type")! : "application/json" }) };
+    const res = await handle(new Request(`http://x/api/${path}`, { method, headers, body: data }));
     return { status: res.status, data: res.headers.get("content-type")?.includes("json") ? await res.json() : await res.arrayBuffer() };
   };
   const tenant = (await call("admin", "GET", "auth/me")).data.tenant_id as string;

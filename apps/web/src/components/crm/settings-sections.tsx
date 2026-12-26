@@ -13,7 +13,8 @@ import { MessageTemplates } from "./reminders";
 import { SecurityCard } from "./security";
 import { HelpCards } from "./help";
 import { PartsCard } from "./setup";
-import { LanguagePicker, signOut, ViewSwitcher } from "./shell";
+import { LanguagePicker } from "./language";
+import { signOut, ViewSwitcher } from "./shell";
 import { toast } from "./toast";
 
 type Section = { key: string; label: string; about: string; icon: Icon; show: (p: { me: Me; saved: () => void }) => ReactNode };

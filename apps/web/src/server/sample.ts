@@ -39,6 +39,7 @@ export const sampleRoutes: Record<string, Handler> = {
       const gone = tx`select id from customers where sample`;
       const files = await tx`select f.storage_key from files f left join tasks t on t.id = f.task_id left join messages m on m.id = f.message_id where t.sample or t.customer_id in (${gone}) or m.customer_id in (${gone})`;
       await tx`delete from tasks where sample or customer_id in (${gone})`;
+      await tx`update machines set customer_id = null where customer_id in (${gone})`;
       await tx`delete from customers where sample`;
       await tx`delete from products where sample`;
       return { kept, files };

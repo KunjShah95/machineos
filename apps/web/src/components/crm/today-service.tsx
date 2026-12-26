@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ChatCircleText, Check, GearSix, MapPin, Phone, Play } from "@phosphor-icons/react";
-import { api, dueDay, longDay, snippet, taskStages, useOverview, useView, when, type Job } from "@/lib/crm";
+import { ChatCircleText, Check, GearSix, MapPin, Phone, Play, Wrench } from "@phosphor-icons/react";
+import { api, dueDay, longDay, snippet, taskStages, useHas, useOverview, useView, when, type Job } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
 import { Bell } from "./notices";
 import { Avatar, Loading, primary, Problem, quiet, soft } from "./parts";
@@ -15,6 +15,7 @@ const forward = ["nav-forward"];
 export function ServiceToday() {
   const t = useT();
   const { canSwitch } = useView();
+  const has = useHas();
   const { data, error, mutate } = useOverview();
   if (!data) return error ? <div className="p-8"><Problem>{t(error.message)}</Problem></div> : <Loading />;
   const chats = [...data.failed.map((m) => ({ ...m, failed: true })), ...data.waiting.map((m) => ({ ...m, failed: false }))];
@@ -61,6 +62,7 @@ export function ServiceToday() {
               {j.stage === "doing" ? <button type="button" onClick={() => set(j, "done")} className={primary}><Check size={18} weight="bold" aria-hidden="true" />{t("Mark done")}</button>
                 : <button type="button" onClick={() => set(j, "doing")} className={primary}><Play size={18} weight="fill" aria-hidden="true" />{t("Start task")}</button>}
               {j.customer_id && <Link href={`/inbox?c=${j.customer_id}`} transitionTypes={forward} className={quiet}><ChatCircleText size={20} aria-hidden="true" />{t("Chat")}</Link>}
+              {j.machine_id && has("service") && <Link href={`/machines?m=${j.machine_id}`} transitionTypes={forward} className={quiet}><Wrench size={20} aria-hidden="true" />{t("Machine")}</Link>}
               {j.phone && <a href={`tel:+${j.phone}`} className={quiet}><Phone size={20} aria-hidden="true" />{t("Call")}</a>}
             </div>
           </li>

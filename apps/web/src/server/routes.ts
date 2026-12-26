@@ -114,7 +114,7 @@ const routes: Record<string, Handler> = {
     const due = tasks.filter((t) => t.due_on <= counts.today);
     const common = { ...counts, waiting, failed, due, later: tasks.slice(due.length, due.length + 5), team_unread: await unreadChats(tx, user) };
     if (jobsOnly) {
-      const jobs = await tx`select t.id, t.title, t.body, t.stage, t.priority, t.due_on::text, t.customer_id, c.name as customer, c.company, c.phone, c.city, u.name as assignee
+      const jobs = await tx`select t.id, t.title, t.body, t.stage, t.priority, t.due_on::text, t.customer_id, t.machine_id, c.name as customer, c.company, c.phone, c.city, u.name as assignee
         from tasks t left join customers c on c.id = t.customer_id join users u on u.id = t.assignee_id where t.stage <> 'done' and t.assignee_id ${jobOwner}
         order by t.due_on nulls last, t.priority = 'high' desc, t.position limit 100`;
       return { ...common, stages: [], week: [], jobs, workload: [] };

@@ -69,8 +69,10 @@ export function Dialog({ title, onClose, morph, children }: { title: string; onC
   // Layout effect, so the open dialog is part of the page transition's "after" picture.
   useLayoutEffect(() => {
     const before = document.activeElement as HTMLElement | null;
-    if (!ref.current?.open) ref.current?.showModal();
-    return () => before?.focus?.();
+    const dialog = ref.current;
+    if (!dialog?.open) dialog?.showModal();
+    // Next keeps the page you left, hidden. A dialog left open there would block every click on the new page.
+    return () => { dialog?.close(); before?.focus?.(); };
   }, []);
   const panel = <div className="bg-paper p-6 sm:p-8">
       <div className="mb-5 flex items-center justify-between gap-4">

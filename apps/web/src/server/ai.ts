@@ -18,7 +18,8 @@ export async function askAi<T extends z.ZodType>({ user, db }: Pick<Ctx, "user" 
     return (await tx`insert into ai_runs ${tx({ tenant_id: user.tenant_id, user_id: user.id, task, model: env.aiModel })} returning id`)[0].id as string;
   });
   const began = Date.now();
-  const { $schema: _, ...schema } = z.toJSONSchema(shape) as Record<string, unknown>;
+  const schema: Record<string, unknown> = z.toJSONSchema(shape);
+  delete schema.$schema; // some services refuse keys they do not know
   const res = await fetch(`${env.aiUrl}/chat/completions`, {
     method: "POST", headers: { Authorization: `Bearer ${env.aiKey}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(60_000),
     body: JSON.stringify({ model: env.aiModel, messages: [{ role: "system", content: rules }, { role: "user", content: parts }], response_format: { type: "json_schema", json_schema: { name: task, strict: true, schema } } }),

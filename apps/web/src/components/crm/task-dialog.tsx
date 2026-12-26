@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Paperclip, Trash } from "@phosphor-icons/react";
-import { api, taskStages, upload, useApi, type Customer, type Member, type Task } from "@/lib/crm";
+import { api, taskStages, upload, useApi, useHas, type Customer, type Member, type Task } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
 import { useAutosave } from "@/lib/keep";
 import { Attachment, Dialog, Field, field, primary, Problem, quiet, Recorder, SaveNote } from "./parts";
@@ -15,6 +16,7 @@ export function TaskDialog({ task, refresh, onMove, onClose }: { task: Task; ref
   const t = useT();
   const { data: customers } = useApi<Customer[]>("customers?q=");
   const { data: team } = useApi<Member[]>("team");
+  const has = useHas();
   const save = useAutosave(`tasks/${task.id}`, refresh);
   const [state, setState] = useState<{ busy?: string; error?: string }>({});
   const act = async (busy: string, work: () => Promise<unknown>) => {
@@ -42,6 +44,7 @@ export function TaskDialog({ task, refresh, onMove, onClose }: { task: Task; ref
         </div>
         <Field label={t("Customer")}><select key={customers?.length} name="customer_id" defaultValue={task.customer_id ?? ""} className={field}><option value="">{t("None")}</option>{task.customer_id && customers && !customers.some((c) => c.id === task.customer_id) && <option value={task.customer_id}>{task.customer}</option>}{customers?.map((c) => <option key={c.id} value={c.id}>{c.name}{c.company && `, ${c.company}`}</option>)}</select></Field>
       </form>
+      {task.machine_id && has("service") && <Link href={`/machines?m=${task.machine_id}`} transitionTypes={["nav-forward"]} className={`${quiet} mt-4`}>{t("Open machine")}</Link>}
       <section className="mt-6">
         <h3 className="font-semibold">{t("Attachments")}</h3>
         <ul className="mt-2 space-y-2">

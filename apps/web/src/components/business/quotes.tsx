@@ -6,10 +6,13 @@ import { useState } from "react";
 import { ArrowLeft, Plus, PaperPlaneTilt, Trash } from "@phosphor-icons/react";
 import { useHas, api, dayOf, dueDay, useApi, useMe, type Customer } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
+import { setKept, useKept } from "@/lib/keep";
 import { payMethods, rupees, sources, states, toPaise, totals, type Line } from "@/lib/money";
 import { Dialog, Field, field, PageHead, primary, Problem, quiet, Saver, soft, Tabs } from "../crm/parts";
 import { act, amount, card, Empty, inDays, Pill, Ready, type Product, type Quotation } from "./bits";
 import { PdfLink, SendDocument } from "./documents";
+import { PoDialog, TermFields, termText } from "./po";
+import { termKeys, termNames, type Terms } from "@/lib/po";
 
 const names = { draft: "Draft", sent: "Sent", accepted: "Accepted", lost: "Lost" } as const;
 const tone = { draft: "plain", sent: "blue", accepted: "ok", lost: "bad" } as const;
@@ -99,7 +102,9 @@ function Editor({ q, done }: { q?: Quotation; done?: () => void }) {
   const { data: products } = useApi<Product[]>("products");
   const [who, setWho] = useState(q?.customer_id ?? wanted);
   const [exporting, setExporting] = useState(q?.export ?? false);
-  const [lines, setLines] = useState<Draft[]>(q ? q.lines.map(toDraft) : [blank]);
+  const [found] = useKept<{ lines: Draft[]; notes: string } | null>(`quote:${wanted}`, null); // read from the customer's messages
+  const [lines, setLines] = useState<Draft[]>(q ? q.lines.map(toDraft) : found?.lines.length ? found.lines : [blank]);
+  const [terms, setTerms] = useState<Terms>(q?.terms ?? {});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const change = (i: number, c: Partial<Draft>) => setLines(lines.map((l, n) => (n === i ? { ...l, ...c } : l)));
@@ -113,9 +118,9 @@ function Editor({ q, done }: { q?: Quotation; done?: () => void }) {
     const f = new FormData(e.currentTarget);
     setBusy(true); setError("");
     try {
-      const body = { customer_id: who, export: exporting, lines: lines.map(toLine), notes: String(f.get("notes")), valid_until: String(f.get("valid")) };
+      const body = { customer_id: who, export: exporting, lines: lines.map(toLine), notes: String(f.get("notes")), terms, valid_until: String(f.get("valid")) };
       if (q) { await api(`quotes/${q.id}`, "PATCH", body); done?.(); }
-      else router.replace(`/quotes?q=${(await api<{ id: string }>("quotes", "POST", body)).id}`);
+      else { setKept(`quote:${wanted}`, null); router.replace(`/quotes?q=${(await api<{ id: string }>("quotes", "POST", body)).id}`); }
     } catch (e) { setError((e as Error).message); setBusy(false); }
   };
   return (
@@ -137,8 +142,9 @@ function Editor({ q, done }: { q?: Quotation; done?: () => void }) {
             {lines.length > 1 && <button type="button" aria-label={`${t("Remove")} ${l.name}`} onClick={() => setLines(lines.filter((_, n) => n !== i))} className="grid size-11 place-items-center justify-self-end rounded-label hover:bg-cloth"><Trash size={20} /></button>}
           </li>))}</ul>
         <button type="button" onClick={() => setLines([...lines, blank])} className={`${soft} justify-self-start`}><Plus size={18} weight="bold" aria-hidden="true" />{t("Add another item")}</button>
+        <div className={`${card} p-4 sm:p-5`}><h2 className="mb-3 font-semibold">{t("Terms")}</h2><TermFields terms={terms} onChange={setTerms} /></div>
         <div className={`${card} grid gap-5 p-4 sm:grid-cols-2 sm:p-5`}>
-          <div className="grid content-start gap-3"><Field label={t("Delivery, payment and other notes")}><textarea name="notes" rows={4} defaultValue={q?.notes} className={field} /></Field><label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={exporting} onChange={(e) => setExporting(e.target.checked)} className="size-5 accent-thread" />{t("Export order, without GST")}</label></div>
+          <div className="grid content-start gap-3"><Field label={t("Other notes")}><textarea name="notes" rows={4} defaultValue={q?.notes ?? found?.notes} className={field} /></Field><label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={exporting} onChange={(e) => setExporting(e.target.checked)} className="size-5 accent-thread" />{t("Export order, without GST")}</label></div>
           <div><Sum taxable={sum.taxable} gst={sum.gst} total={sum.total} /><Problem>{error && t(error)}</Problem><button disabled={busy} className={`${primary} mt-4 w-full`}>{t("Save quotation")}</button></div>
         </div>
       </div>
@@ -157,7 +163,7 @@ function Detail({ q, refresh }: { q: Quotation & { buyer?: { gstin: string; stat
   const has = useHas();
   const books = has("money") && (admin || role === "accounts"); // invoices and payments
   const sells = admin || role === "sales";
-  const [open, setOpen] = useState<"" | "edit" | "lost" | "invoice" | "pay" | "billing" | "send" | "sendInvoice">("");
+  const [open, setOpen] = useState<"" | "po" | "edit" | "lost" | "invoice" | "pay" | "billing" | "send" | "sendInvoice">("");
   const close = () => { setOpen(""); refresh(); };
   const move = (status: string, done: string, reason = "") => act(() => api(`quotes/${q.id}/status`, "POST", { status, reason }).then(refresh), done, t);
   if (open === "edit") return <Editor q={q} done={close} />;
@@ -170,6 +176,7 @@ function Detail({ q, refresh }: { q: Quotation & { buyer?: { gstin: string; stat
           <ul className="divide-y divide-line border-y border-line">{q.lines.map((l, i) => <li key={i} className="flex justify-between gap-4 px-4 py-3 sm:px-5"><span><strong className="block font-semibold">{l.name}</strong><span className="text-ink-soft">{l.qty} x {rupees(l.price)}{l.discount_pct > 0 && `, ${l.discount_pct}% ${t("off")}`}</span></span><span className={amount}>{rupees(totals([l], true).taxable)}</span></li>)}</ul>
           <div className="p-4 sm:p-5"><Sum taxable={q.taxable} gst={q.gst} total={q.total} />
             {q.cost !== undefined && <p className="mt-4 rounded-label bg-cloth px-3 py-2">{q.lines.some((l) => !l.cost) ? t("Margin unknown: some items have no cost.") : `${t("Margin")}: ${rupees(q.taxable - q.cost)} (${q.taxable ? Math.round(((q.taxable - q.cost) / q.taxable) * 100) : 0}%)`} <span className="text-ink-soft">{t("Only admins see this.")}</span></p>}
+            {termKeys.some((k) => q.terms[k] !== undefined) && <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line pt-4">{termKeys.filter((k) => q.terms[k] !== undefined).map((k) => <div key={k}><dt className="text-sm text-ink-soft">{t(termNames[k])}</dt><dd className="font-medium">{termText(k, q.terms[k]!, t)}</dd></div>)}</dl>}
             {q.notes && <p className="mt-4 whitespace-pre-line">{q.notes}</p>}{q.lost_reason && <p className="mt-4"><strong>{t("Why it was lost")}:</strong> {q.lost_reason}</p>}</div>
         </div>
         <div className={`${card} grid gap-2.5 p-4 sm:p-5`}>
@@ -178,9 +185,10 @@ function Detail({ q, refresh }: { q: Quotation & { buyer?: { gstin: string; stat
           {q.blocked && admin && q.status === "draft" && <button type="button" className={primary} onClick={() => act(() => api(`quotes/${q.id}/approve`, "POST").then(refresh), "Approved", t)}>{t("Approve this price")}</button>}
           {!q.blocked && <><PdfLink href={`quotes/${q.id}`} />{q.status !== "lost" && <button type="button" className={quiet} onClick={() => setOpen("send")}><PaperPlaneTilt size={20} aria-hidden="true" />{t("Send on WhatsApp")}</button>}</>}
           {q.status === "draft" && <>{!q.blocked && <button type="button" className={primary} onClick={() => move("sent", "Marked as sent")}>{t("Mark as sent")}</button>}<button type="button" className={quiet} onClick={() => setOpen("edit")}>{t("Edit")}</button></>}
-          {q.status === "sent" && <><button type="button" className={primary} onClick={() => move("accepted", "Order won")}>{t("Customer accepted")}</button><button type="button" className={quiet} onClick={() => setOpen("lost")}>{t("Order lost")}</button><button type="button" className={quiet} onClick={() => move("draft", "Back to draft")}>{t("Make changes")}</button></>}
+          {q.status === "sent" && <>{has("orders") && <button type="button" className={soft} onClick={() => setOpen("po")}>{t("Check purchase order")}</button>}{sells && <button type="button" className={primary} onClick={() => move("accepted", "Order won")}>{t("Customer accepted")}</button>}<button type="button" className={quiet} onClick={() => setOpen("lost")}>{t("Order lost")}</button><button type="button" className={quiet} onClick={() => move("draft", "Back to draft")}>{t("Make changes")}</button></>}
           {sells && (q.status === "lost" || (q.status === "accepted" && !q.invoice_id && !q.paid)) && <button type="button" className={quiet} onClick={() => move("sent", "Marked as sent")}>{t("Undo")}: {t(names[q.status])}</button>}
           {q.status === "accepted" && <p className="rounded-label bg-cloth px-3 py-2">{t("Received")} {rupees(q.paid)}<br />{t("Still to pay")} <strong>{rupees(q.total - q.paid)}</strong></p>}
+          {q.status === "accepted" && has("orders") && <><Link href="/orders" transitionTypes={["nav-forward"]} className={quiet}>{t("Open orders")}</Link><button type="button" className={quiet} onClick={() => setOpen("po")}>{t("Purchase order")}</button></>}
           {books && q.status === "accepted" && <>
             {q.invoice_id ? <><PdfLink href={`invoices/${q.invoice_id}`} label="Open invoice" /><button type="button" className={primary} onClick={() => setOpen("sendInvoice")}><PaperPlaneTilt size={20} aria-hidden="true" />{t("Send invoice")}</button></> : <button type="button" className={primary} onClick={() => setOpen("invoice")}>{t("Make invoice")}</button>}
             {q.paid < q.total && <button type="button" className={soft} onClick={() => setOpen("pay")}>{t("Record payment")}</button>}</>}
@@ -190,6 +198,7 @@ function Detail({ q, refresh }: { q: Quotation & { buyer?: { gstin: string; stat
       </div>
       {open === "lost" && <Dialog title={t("Order lost")} onClose={close}><Saver submit={t("Save")} after={close} save={(v) => api(`quotes/${q.id}/status`, "POST", { status: "lost", reason: v.reason })}><Field label={t("Why did they not order?")}><input name="reason" required autoFocus className={field} /></Field></Saver></Dialog>}
       {open === "invoice" && <Dialog title={t("Make invoice")} onClose={close}><Saver submit={t("Make invoice")} after={close} save={(v) => api(`quotes/${q.id}/invoice`, "POST", { due_days: Number(v.days) })}><p>{t("An invoice can't be edited later, only cancelled. Check the amount and billing details first.")}</p><p className="type-data text-2xl font-semibold">{rupees(q.total)}</p><Field label={t("Days to pay")}><input name="days" required defaultValue="30" inputMode="numeric" pattern="[0-9]+" className={field} /></Field></Saver></Dialog>}
+      {open === "po" && <PoDialog q={q} onClose={close} />}
       {open === "send" && <SendDocument customer={q.customer_id} doc={{ kind: "quotes", id: q.id, number: q.number }} onClose={close} />}
       {open === "sendInvoice" && q.invoice_id && <SendDocument customer={q.customer_id} doc={{ kind: "invoices", id: q.invoice_id, number: "" }} onClose={close} />}
       {open === "pay" && <Payment q={{ id: q.id, left: q.total - q.paid }} onClose={close} />}

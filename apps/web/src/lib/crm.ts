@@ -17,7 +17,7 @@ export type Message = {
 export type Thread = { customer: Customer; messages: Message[]; window_closes_at: string | null };
 export type Task = {
   id: string; title: string; body: string; stage: string; priority: "low" | "normal" | "high"; due_on: string | null;
-  customer_id: string | null; customer: string | null; assignee_id: string | null; assignee: string | null; files: FileRef[];
+  customer_id: string | null; customer: string | null; assignee_id: string | null; assignee: string | null; machine_id: string | null; files: FileRef[];
 };
 export type Role = "admin" | "sales" | "service" | "marketing" | "accounts";
 /** Only admins are sent email addresses. */
@@ -32,7 +32,7 @@ export type ChatMember = { id: string; name: string; role: Role; active: boolean
 export type TeamThread = { chat: { id: string; kind: "direct" | "group"; name: string; admin: boolean; read_seq: number }; members: ChatMember[]; messages: TeamMessage[] };
 export type Job = {
   id: string; title: string; body: string; stage: string; priority: Task["priority"]; due_on: string | null;
-  customer_id: string | null; customer: string | null; company: string | null; phone: string | null; city: string | null; assignee: string;
+  customer_id: string | null; customer: string | null; company: string | null; phone: string | null; city: string | null; assignee: string; machine_id: string | null;
 };
 type Load = { id: string; name: string; role: Role; replies: number; open: number; late: number };
 type Waiting = { id: string; owner_id: string | null; name: string; company: string; at: string; body: string; kind: string };
@@ -96,7 +96,7 @@ export const snippet = (kind: string | null, body: string | null) => body || (ki
 
 const formats = new Map<string, Intl.DateTimeFormat>();
 const shapes: Record<string, Intl.DateTimeFormatOptions> = {
-  time: { hour: "numeric", minute: "2-digit" }, day: { day: "numeric", month: "short" }, weekday: { weekday: "short" }, long: { weekday: "long", day: "numeric", month: "long" },
+  time: { hour: "numeric", minute: "2-digit" }, day: { day: "numeric", month: "short" }, weekday: { weekday: "short" }, long: { weekday: "long", day: "numeric", month: "long" }, full: { day: "numeric", month: "short", year: "numeric" },
 };
 function format(date: Date, kind: string) {
   const key = `${currentLang()}-IN`;
@@ -108,6 +108,8 @@ export const clock = (at: string) => format(new Date(at), "time");
 export const dayOf = (at: string) => format(new Date(at), "day");
 export const when = (at: string) => (isToday(at) ? clock(at) : dayOf(at));
 export const dueDay = (d: string) => format(new Date(`${d}T00:00`), "day");
+/** With the year, for dates that can be far away, such as a warranty. */
+export const fullDay = (d: string) => format(new Date(`${d}T00:00`), "full");
 export const weekday = (d: string) => format(new Date(`${d}T00:00`), "weekday");
 export const longDay = () => format(new Date(), "long");
 export const isLate = (d: string) => new Date(`${d}T23:59:59`) < new Date();

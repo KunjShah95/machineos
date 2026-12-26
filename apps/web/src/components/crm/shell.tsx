@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
-import { AddressBook, BellRinging, CalendarCheck, ChatsCircle, CurrencyInr, FileText, GearSix, House, Kanban, Megaphone, Plus, SidebarSimple, UserPlus, UsersThree } from "@phosphor-icons/react";
+import { AddressBook, BellRinging, CalendarCheck, ChatsCircle, CurrencyInr, Factory, FileText, GearSix, House, Kanban, Megaphone, Package, Plus, SidebarSimple, UserPlus, UsersThree, Wrench } from "@phosphor-icons/react";
 import { useHas, useMe, viewable, api, roles, useApi, useOverview, useView, type Me, type Role } from "@/lib/crm";
 import type { Part } from "@/lib/features";
-import { languages, setLang, useLang, useT, type Lang } from "@/lib/i18n";
+import { useLang, useT } from "@/lib/i18n";
 import { drafts, useKeptScroll } from "@/lib/keep";
 import { useStored } from "@/lib/stored";
 import { Dialog, field, primary, Problem } from "./parts";
+import { LanguagePicker } from "./language";
 import { NoticePopups } from "./notices";
 import { SupportBar } from "./help";
 import { Profile, SearchButton, Shortcuts, TrackVisits, WhatsAppLine } from "./side";
@@ -22,27 +23,19 @@ const menu = [
   ["/dashboard", "Today", House, everyone], ["/inbox", "Chats", ChatsCircle, everyone], ["/tasks", "Tasks", Kanban, everyone],
   ["/customers", "Customers", AddressBook, ["admin", "sales", "service"] as Role[]],
   ["/money", "Money", CurrencyInr, ["admin", "accounts"] as Role[]], ["/quotes", "Quotations", FileText, ["admin", "sales", "accounts"] as Role[]], ["/reminders", "Reminders", BellRinging, ["admin", "sales", "accounts"] as Role[]],
+  ["/orders", "Orders", Factory, ["admin", "sales", "service", "accounts"] as Role[]], ["/stock", "Stock", Package, ["admin", "accounts"] as Role[]], ["/machines", "Machines", Wrench, ["admin", "sales", "service"] as Role[]],
   ["/attendance", "Attendance", CalendarCheck, ["admin", "accounts"] as Role[]],
   ["/marketing", "Marketing", Megaphone, ["admin", "marketing"] as Role[]],
   ["/team", "Team", UsersThree, admins], ["/settings", "Settings", GearSix, everyone],
 ] as const;
 /** Menu entries that belong to a part a company can switch off. */
-const partFor: Record<string, Part> = { "/money": "money", "/quotes": "quotes", "/reminders": "reminders", "/attendance": "attendance", "/marketing": "marketing" };
+const partFor: Record<string, Part> = { "/money": "money", "/quotes": "quotes", "/reminders": "reminders", "/attendance": "attendance", "/marketing": "marketing", "/orders": "orders", "/stock": "stock", "/machines": "service" };
 
 export async function signOut() {
   await api("auth/logout", "POST").catch(() => {});
   drafts.clear();
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load also clears cached customer data
   window.location.assign("/login");
-}
-
-export function LanguagePicker() {
-  const t = useT();
-  return (
-    <select aria-label={t("Language")} value={useLang()} onChange={(e) => setLang(e.target.value as Lang)} className={field}>
-      {Object.entries(languages).map(([k, l]) => <option key={k} value={k} lang={k}>{l}</option>)}
-    </select>
-  );
 }
 
 /** Admins can open the screens of any role. Nobody else gets this. */

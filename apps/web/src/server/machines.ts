@@ -107,9 +107,12 @@ export async function publicMachine(query: URLSearchParams) {
   if (!found) throw wrong();
   return found;
 }
-const PER_DAY = 5;
+const PER_DAY = 5, PHOTO_MAX = 10 * 1024 * 1024;
 /** Open to anyone who can scan the code, so it is limited per machine and never says who the machine belongs to. */
 export async function requestService(request: Request) {
+  // Anyone can call this, so the size is checked before anything is read into memory.
+  const size = Number(request.headers.get("content-length") ?? NaN);
+  if (!(size <= PHOTO_MAX + 20_000)) throw new HttpError(413, "Attach a photo under 10 MB.");
   const form = request.headers.get("content-type")?.startsWith("multipart/form-data") ? request.clone() : null;
   const body = form ? new Request("http://form", { method: "POST", body: String((await request.formData().catch(() => null))?.get("data") ?? "") }) : request;
   const b = await read(body, z.object({ t: z.string(), name: z.string().trim().min(1).max(120), phone: phone.refine((v) => !!v && v.length >= 8 && v.length <= 15, "enter a phone number we can call"), problem: z.string().trim().min(3).max(2000), website: z.string().max(500).default("") }));
@@ -118,7 +121,7 @@ export async function requestService(request: Request) {
   const [m] = await sql`select * from machine_find(${b.t})`;
   if (!m) throw wrong();
   const photo: Upload | null = form ? await readUpload(form) : null;
-  if (photo && (!["image/jpeg", "image/png", "image/webp"].includes(photo.mime) || photo.data.length > 10 * 1024 * 1024)) throw new HttpError(415, "Attach a photo under 10 MB.");
+  if (photo && (!["image/jpeg", "image/png", "image/webp"].includes(photo.mime) || photo.data.length > PHOTO_MAX)) throw new HttpError(415, "Attach a photo under 10 MB.");
   await tenantDb(m.tenant_id, async (tx) => {
     const [machine] = await tx`select id, model, serial, customer_id, created_by from machines where id = ${m.id} for update`;
     const [{ n }] = await tx`select count(*)::int as n from tasks where machine_id = ${m.id} and from_qr and created_at > now() - interval '1 day'`;
