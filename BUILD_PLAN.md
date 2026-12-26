@@ -238,9 +238,10 @@ In this order. Each step uses data that the steps before it already collect. A p
 
 ### 2. Manufacturing floor (every type of factory)
 
+Done: job cards with a QR code, steps, worker PINs, finished goods stock, and loading a truck by scanning.
+
 | Feature | Time it saves |
 |---|---|
-| Job card per order, with steps. A worker scans a QR code to start and finish a step | Nobody walks the floor to ask "where is this order?" |
 | Quality checklist with photos before dispatch | Fewer returns, and proof when a customer complains |
 | Breakdown log for your own machines, with service dates | Fewer surprise stops. Reuses the machine register |
 | Scrap and rework by reason | Shows which step wastes the most material |
@@ -251,7 +252,7 @@ In this order. Each step uses data that the steps before it already collect. A p
 | Integration | Notes |
 |---|---|
 | Tally export of invoices, payments and bills | Start with a file to import. A live link comes later |
-| E-invoice and e-way bill | Through a GST service provider. Check the current turnover and value limits with your accountant |
+| E-invoice (IRN) and e-way bill | The invoice itself is complete, but the government number has to come from their portal for now. Through a GST service provider. Check the current turnover and value limits with your accountant |
 | Payment link on the reminder, marked as paid by itself | Razorpay or Cashfree. The UPI ID is already on the invoice |
 | Bank statement matching | Suggests which invoice a payment belongs to. A person confirms |
 
@@ -262,7 +263,7 @@ In this order. Each step uses data that the steps before it already collect. A p
 | IndiaMART and TradeIndia leads | Each new lead becomes a customer. Needs a paid seller account with API access |
 | Website form and email | Same inbox and the same AI reading |
 | Dealer sign-in | Dealers see their own price list, orders and tracking |
-| Export papers | Proforma, packing list, shipping checklist, other currencies |
+| Export papers | The proforma is done. Packing list, shipping checklist, other currencies |
 | Supplier price comparison | Ask three suppliers, see the answers side by side |
 
 ### 5. Selling through shops (B2C)
@@ -278,10 +279,10 @@ In this order. Each step uses data that the steps before it already collect. A p
 
 | Integration | Notes |
 |---|---|
-| Shopify, Amazon and Flipkart orders | One stock count for every channel, so nothing is sold twice |
+| Live link to Shopify, Amazon and Flipkart orders | Direct sales and bringing orders in from Excel are done. A live link gives one stock count for every channel, so nothing is sold twice |
 | Cash-on-delivery confirmation on WhatsApp | Fewer parcels that come back |
 | Courier booking and tracking | Shiprocket or similar. Uses the order stages and tracking page |
-| Returns with a reason and a photo | Shows which product or courier causes them |
+| Returns with a photo, asked for by the customer | Credit notes with a reason are done. Shows which product or courier causes them |
 | Reviews and questions answered with AI drafts | A person sends each answer |
 
 ### Not planned

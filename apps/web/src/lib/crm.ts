@@ -39,7 +39,6 @@ type Waiting = { id: string; owner_id: string | null; name: string; company: str
 type Due = { id: string; title: string; due_on: string; stage: string; customer: string | null };
 export type Overview = {
   today: string; connected: boolean; company_ready: boolean; members: number; customers: number; waiting: Waiting[]; failed: Waiting[]; due: Due[]; later: Due[];
-  stages: { stage: string; n: number; people: string[] }[]; week: { day: string; n: number }[];
   team_unread: number; jobs: Job[]; workload: Load[];
 };
 export type Me = { id: string; name: string; role: Role; company: string; kind: Kind | ""; parts: Part[]; settings: Settings; support: string | null };

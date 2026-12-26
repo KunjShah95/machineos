@@ -92,5 +92,50 @@ await tenantDb(works, async (tx) => {
   const [farida] = await tx`select id from customers where name = 'Farida Khan'`;
   await tx`insert into machines ${tx([["SS-2291", "ST 100 double needle", farida.id, -30, 335, 5], ["SS-1874", "OL 40 overlock", farida.id, -400, -35, -3]].map(([serial, model, customer_id, on, until, next]) => ({ tenant_id, serial, model, customer_id, installed_on: day(on), warranty_until: day(until), service_months: 6, next_service_on: day(next), created_by })))}`;
 });
+// The factory floor, loading, direct sales and money, made through the app's own routes so every rule has been followed.
+if (!(await tenantDb(works, (tx) => tx`select 1 from jobs limit 1`)).length) {
+  const { handle } = await import("../src/server/routes.ts"), { sha256 } = await import("../src/server/security.ts");
+  const token = crypto.randomUUID();
+  await sql`select session_start(${sha256(token)}, ${boss})`;
+  const go = async (method, path, body) => {
+    const data = body && Buffer.from(JSON.stringify(body)), headers = { cookie: `machineos_session=${token}`, ...(data && { "content-type": "application/json", "content-length": String(data.length) }) };
+    const res = await handle(new Request(`http://seed/api/${path}`, { method, headers, body: data })), out = await res.json();
+    if (!res.ok) throw new Error(`${method} ${path}: ${out.message}`);
+    return out;
+  };
+  const day = (n) => new Date(Date.now() + n * 86_400_000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const address = "Plot 14, GIDC Estate, Phase 2, Ahmedabad 382445";
+  await go("PUT", "business", { legal_name: "Sahyog Stitching Machines (demo)", address, gstin: "24ABCDE1234F1Z5", state_code: "24", bank: "Demo Bank, A/c 0000 1111 2222, IFSC DEMO0000001", terms: "Goods once sold are not taken back.", upi: "sahyog@demobank", min_margin: 15 });
+  await go("POST", "products", [["Looper set", 185000, 90000, "Set"], ["Needle pack of 10", 45000, 22000, "Packet"]].map(([name, price, cost, unit]) => ({ name, hsn: "8452", price, cost, gst_pct: 18, unit })));
+  const products = Object.fromEntries((await go("GET", "products")).map((p) => [p.name, p]));
+  for (const [name, qty] of [["ST 100 double needle", 0], ["OL 40 overlock", 3], ["Looper set", 40], ["Needle pack of 10", 120]]) await go("POST", `stock/products/${products[name].id}/count`, { qty });
+  for (const [name, work] of [["Ramesh Solanki", "Fitter"], ["Bhavna Chauhan", "Wiring"], ["Imtiyaz Shaikh", "Testing"]]) await go("POST", "jobs/workers", { name, work });
+  const orders = Object.fromEntries((await go("GET", "orders")).map((o) => [o.customer, o]));
+  await tenantDb(works, async (tx) => { for (const [name, address, state_code] of [["Arun Nair", "SIDCO Industrial Area, Kochi 682024", "32"], ["Farida Khan", "7 Sanwer Road, Indore 452015", "23"], ["Meera Patel", "Udhna Road, Surat 394210", "24"], ["Joseph Mwangi", "Shimanzi Road, Mombasa", ""]]) await tx`update customers set ${tx({ address, state_code })} where name = ${name}`; });
+  const cards = async (who, qty, serial_from) => { await go("POST", `orders/${orders[who].id}/jobs`, { line: 0, qty, each: true, serial_from, due_on: null }); return (await go("GET", `orders/${orders[who].id}`)).jobs; };
+  const work = async (job, upto) => { const n = (await go("GET", `jobs/${job.id}`)).steps.length; for (let step = 0; step < Math.min(n, upto); step++) for (const action of step + 1 === upto && upto < n ? ["start"] : ["start", "finish"]) await go("POST", `jobs/${job.id}/step`, { action, step }); };
+  const mombasa = await cards("Joseph Mwangi", 2, "OL-3101"), kochi = await cards("Arun Nair", 4, "SS-2301"), indore = await cards("Farida Khan", 1, "SS-2297");
+  for (const j of mombasa) await work(j, 99);
+  await work(kochi[0], 3); await work(kochi[1], 1); await work(indore[0], 4);
+  await go("POST", `jobs/${indore[0].id}/step`, { action: "problem", note: "Servo motor makes a noise" });
+  const load = await go("POST", `orders/${orders["Joseph Mwangi"].id}/dispatches`);
+  await go("POST", `dispatches/${load.id}/scan`, { code: mombasa[0].serial });
+  await go("POST", "jobs", { product_id: products["OL 40 overlock"].id, qty: 2, each: true, serial_from: "OL-3201", due_on: day(9) });
+  const sale = (buyer, channel, name, qty, paid, more = {}) => go("POST", "sales", { buyer, channel, lines: [{ product_id: products[name].id, name, hsn: "8452", unit: products[name].unit, qty, price: Math.round(products[name].price * 1.18), gst_pct: 18 }], deliver: false, ship_to: null, invoice: true, paid: paid && { amount: Math.round(products[name].price * 1.18) * qty, method: paid }, ...more });
+  await sale({}, "Counter", "Needle pack of 10", 6, "Cash");
+  await sale({ name: "Vikram Tailors", phone: "910000000011", city: "Vadodara", state_code: "24" }, "Counter", "Looper set", 2, "UPI");
+  await sale({ name: "Lakshmi Garments", phone: "910000000012", city: "Coimbatore", state_code: "33", address: "12 Mill Road" }, "Website", "Looper set", 4, "UPI", { ref: "WEB-1042", deliver: true });
+  const bill = async (who, paid) => { const q = orders[who].quote_id; await go("POST", `quotes/${q}/invoice`, { due_days: 0 }); for (const [n, amount, method] of paid) await go("POST", `quotes/${q}/payments`, { amount, paid_on: day(n), method, note: "" }); };
+  await bill("Arun Nair", [[-12, 9000000, "NEFT"], [-6, 14500000, "NEFT"], [-1, 6200000, "UPI"]]);
+  await bill("Farida Khan", [[-9, 5000000, "UPI"], [-4, 8800000, "NEFT"], [-3, 2300000, "UPI"]]);
+  // The app itself can never change an invoice's dates, so the owner of this local database makes one of them old.
+  const { default: postgres } = await import("postgres"), url = new URL(env.databaseUrl);
+  url.username = "owner"; url.password = "";
+  const owner = postgres(url.href, { max: 1 });
+  await owner`update invoices set due_on = ${day(-5)}, issued_on = ${day(-20)} where quote_id = ${orders["Farida Khan"].quote_id}`;
+  await owner.end();
+  await go("POST", "bills", { payee: "Rajkot Castings", category: "Material", source: "", amount: 4720000, gst: 720000, bill_no: "RC-881", billed_on: day(-20), due_on: day(1), paid_on: null });
+  await sql`select session_end(${sha256(token)})`;
+}
 console.log(`${exists ? "Already there" : "Created"}: ${[email, ...[...team, ...office].map((m) => m[2])].join(", ")} / ${password}`);
 await sql.end();

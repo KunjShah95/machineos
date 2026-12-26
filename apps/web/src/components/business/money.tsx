@@ -3,19 +3,20 @@
 import Link from "next/link";
 import { useState } from "react";
 import { FilePdf, PaperPlaneTilt, Plus } from "@phosphor-icons/react";
-import { api, dueDay, useApi, useMe } from "@/lib/crm";
+import { api, dueDay, useApi, useHas, useMe } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
 import { payMethods, rupees, sources, toPaise } from "@/lib/money";
 import { Dialog, Field, field, Loading, PageHead, primary, quiet, Saver, soft } from "../crm/parts";
 import { act, amount, card, Empty, Figures, Pill, Ready, today, type Company, type Invoice } from "./bits";
-import { Downloads, PdfLink, SendDocument } from "./documents";
+import { Downloads, SendDocument } from "./documents";
+import { CreditDialog, CreditList, InvoicePdf, TransportDialog } from "./papers";
 import { Payment, StateSelect } from "./quotes";
 
 type Bill = { id: string; payee: string; category: string; amount: number; gst: number; bill_no: string; billed_on: string; due_on: string | null; paid_on: string | null; paid_by: string; paid_ref: string };
 type Books = { month: string; last: string; closed_through: string | null; sales: number; cgst: number; sgst: number; igst: number; input: number; invoices: Invoice[]; bills: Bill[]; missing: { id: string; number: string; customer: string }[] };
 type Paid = { id: string; number: string; amount: number; paid_on: string; method: string; note: string; voided_at: string | null };
 const views = [["in", "To collect"], ["out", "To pay"], ["gst", "GST and accounts"], ["company", "Company details"]] as const;
-const left = (i: Invoice) => (i.cancelled_at ? 0 : i.total - i.paid);
+const left = (i: Invoice) => (i.cancelled_at ? 0 : Math.max(0, i.total - i.credited - i.paid));
 
 export function Money() {
   const t = useT();
@@ -35,37 +36,43 @@ export function Money() {
 function Collect() {
   const t = useT();
   const list = useApi<Invoice[]>("invoices", 20000);
-  const [open, setOpen] = useState<Invoice | null>(null);
+  const [id, setOpen] = useState<string>();
   return <Ready from={list}>{(all) => {
-    const now = today();
+    const now = today(), open = all.find((i) => i.id === id);
     const late = all.filter((i) => left(i) > 0 && i.due_on < now);
     const sum = (rows: Invoice[]) => rows.reduce((n, i) => n + left(i), 0);
     const rows = [...all].sort((a, b) => Number(!left(a)) - Number(!left(b)) || a.due_on.localeCompare(b.due_on));
     return <>
       <Figures items={[[t("Customers owe you"), rupees(sum(all))], [t("Late"), rupees(sum(late)), late.length > 0], [t("Unpaid invoices"), String(all.filter((i) => left(i) > 0).length)], [t("Late invoices"), String(late.length), late.length > 0]]} />
-      <div className={card}>{rows.length ? <ul className="divide-y divide-line">{rows.map((i) => {
+      <div className={`${card} overflow-hidden`}>{rows.length ? <ul className="divide-y divide-line">{rows.map((i) => {
         const days = Math.round((Date.parse(now) - Date.parse(i.due_on)) / 864e5);
-        return <li key={i.id}><button type="button" onClick={() => setOpen(i)} className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-cloth sm:px-5"><span className="min-w-0 flex-1"><strong className="block truncate font-semibold">{i.customer}</strong><span className="block truncate text-ink-soft">{i.number}, {t("due")} {dueDay(i.due_on)}</span></span><span className="flex flex-col items-end gap-1"><span className={amount}>{rupees(left(i) || i.total)}</span>{i.cancelled_at ? <Pill tone="plain">{t("Cancelled")}</Pill> : !left(i) ? <Pill tone="ok">{t("Paid")}</Pill> : days > 0 ? <Pill tone="bad">{t("{n} days late", { n: days })}</Pill> : <Pill tone="wait">{t(i.paid ? "Part paid" : "Not paid")}</Pill>}</span></button></li>;
+        return <li key={i.id}><button type="button" onClick={() => setOpen(i.id)} className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-cloth sm:px-5"><span className="min-w-0 flex-1"><strong className="block truncate font-semibold">{i.customer}</strong><span className="block truncate text-ink-soft">{i.number}, {t("due")} {dueDay(i.due_on)}</span></span><span className="flex flex-col items-end gap-1"><span className={amount}>{rupees(left(i) || i.total)}</span>{i.cancelled_at ? <Pill tone="plain">{t("Cancelled")}</Pill> : !left(i) ? <Pill tone="ok">{t("Paid")}</Pill> : days > 0 ? <Pill tone="bad">{t("{n} days late", { n: days })}</Pill> : <Pill tone="wait">{t(i.paid ? "Part paid" : "Not paid")}</Pill>}</span></button></li>;
       })}</ul> : <Empty>{t("No invoices yet. Open an accepted quotation and choose Make invoice.")}</Empty>}</div>
-      {open && <InvoiceDialog i={open} onClose={() => { setOpen(null); list.mutate(); }} />}
+      {open && <InvoiceDialog key={open.id} i={open} changed={() => list.mutate()} onClose={() => { setOpen(undefined); list.mutate(); }} />}
     </>;
   }}</Ready>;
 }
-function InvoiceDialog({ i, onClose }: { i: Invoice; onClose: () => void }) {
+function InvoiceDialog({ i, changed, onClose }: { i: Invoice; changed: () => void; onClose: () => void }) {
   const t = useT();
   const paid = useApi<Paid[]>(`quotes/${i.quote_id}/payments`);
   const [paying, setPaying] = useState(false);
+  const [then, setThen] = useState<"" | "credit" | "transport">("");
+  const has = useHas();
   const [sending, setSending] = useState<Parameters<typeof SendDocument>[0]["doc"]>();
   const chats = useMe()?.role === "admin"; // accounts has no customer chats
   if (sending) return <SendDocument customer={i.customer_id} doc={sending} onClose={() => setSending(undefined)} />;
+  if (then === "credit") return <CreditDialog i={i} stock={has("stock")} onClose={() => { setThen(""); changed(); }} />;
+  if (then === "transport") return <TransportDialog i={i} onClose={() => { setThen(""); changed(); }} />;
   if (paying) return <Payment q={{ id: i.quote_id, left: left(i) }} onClose={onClose} />;
   return <Dialog title={i.number} onClose={onClose}>
-    <p className="text-xl font-semibold">{i.customer}</p><p className="mt-1 text-ink-soft">{t("Total")} {rupees(i.total)}, {t("still to pay")} {rupees(left(i))}</p>
+    <p className="text-xl font-semibold">{i.customer}</p><p className="mt-1 text-ink-soft">{t("Total")} {rupees(i.total)}, {i.credited > 0 && `${t("Credit notes")} ${rupees(i.credited)}, `}{t("still to pay")} {rupees(left(i))}</p>
+    {Object.values(i.transport).some(Boolean) && <p className="mt-1 text-ink-soft">{[i.transport.transporter, i.transport.vehicle_no, i.transport.lr_no && `LR ${i.transport.lr_no}`, i.transport.eway_no].filter(Boolean).join(", ")}</p>}
     {i.cancelled_at && <p className="mt-2 text-block">{t("Cancelled")}: {i.cancel_reason}</p>}
-    <div className="mt-4 flex flex-wrap gap-2">{left(i) > 0 && <button type="button" className={primary} onClick={() => setPaying(true)}>{t("Record payment")}</button>}<PdfLink href={`invoices/${i.id}`} />{!i.cancelled_at && <button type="button" className={quiet} onClick={() => setSending({ kind: "invoices", id: i.id, number: i.number })}><PaperPlaneTilt size={20} aria-hidden="true" />{t("Send on WhatsApp")}</button>}{chats && <Link href={`/inbox?c=${i.customer_id}`} className={quiet}>{t("Open chat")}</Link>}</div>
+    <div className="mt-4 flex flex-wrap gap-2">{left(i) > 0 && <button type="button" className={primary} onClick={() => setPaying(true)}>{t("Record payment")}</button>}<InvoicePdf id={i.id} />{!i.cancelled_at && <button type="button" className={quiet} onClick={() => setSending({ kind: "invoices", id: i.id, number: i.number })}><PaperPlaneTilt size={20} aria-hidden="true" />{t("Send on WhatsApp")}</button>}{!i.cancelled_at && <button type="button" className={quiet} onClick={() => setThen("transport")}>{t("Transport details")}</button>}{!i.cancelled_at && i.credited < i.total && <button type="button" className={quiet} onClick={() => setThen("credit")}>{t("Make credit note")}</button>}{chats && <Link href={`/inbox?c=${i.customer_id}`} className={quiet}>{t("Open chat")}</Link>}</div>
+    <CreditList i={i} onSend={(c) => setSending({ kind: "credits", id: c.id, number: c.number })} changed={changed} />
     <h3 className="mt-6 mb-1 font-semibold">{t("Payments")}</h3>
     <Ready from={paid}>{(rows) => rows.length ? <ul className="divide-y divide-line">{rows.map((p) => <li key={p.id} className="flex flex-wrap items-center gap-x-3 py-2"><span className={`flex-1 ${p.voided_at ? "text-ink-soft line-through" : ""}`}>{dueDay(p.paid_on)}, {t(p.method)} {p.note}</span><span className={`${amount} ${p.voided_at ? "text-ink-soft line-through" : ""}`}>{rupees(p.amount)}</span>{!p.voided_at && <><a href={`/api/payments/${p.id}/pdf`} target="_blank" rel="noopener" className="flex min-h-11 items-center px-2 font-medium text-thread hover:underline">{t("Receipt")}</a><button type="button" className="min-h-11 px-2 font-medium text-thread hover:underline" onClick={() => setSending({ kind: "payments", id: p.id, number: p.number })}>{t("Send")}</button></>}{!p.voided_at && <button type="button" className="min-h-11 px-2 font-medium text-block hover:underline" onClick={() => act(() => api(`payments/${p.id}/void`, "POST").then(onClose), "Payment crossed out", t)}>{t("Cross out")}</button>}</li>)}</ul> : <p className="text-ink-soft">{t("No payments yet.")}</p>}</Ready>
-    {!i.cancelled_at && <details className="mt-6 border-t border-line pt-2"><summary className="min-h-11 cursor-pointer py-2 font-medium">{t("Cancel this invoice")}</summary><Saver submit={t("Cancel invoice")} after={onClose} save={(v) => api(`invoices/${i.id}/cancel`, "POST", { reason: v.reason })}><Field label={t("Reason")}><input name="reason" required className={field} /></Field></Saver></details>}
+    {!i.cancelled_at && !i.credited && <details className="mt-6 border-t border-line pt-2"><summary className="min-h-11 cursor-pointer py-2 font-medium">{t("Cancel this invoice")}</summary><Saver submit={t("Cancel invoice")} after={onClose} save={(v) => api(`invoices/${i.id}/cancel`, "POST", { reason: v.reason })}><Field label={t("Reason")}><input name="reason" required className={field} /></Field></Saver></details>}
   </Dialog>;
 }
 
@@ -120,11 +127,12 @@ export function CompanyDetails() {
   const t = useT();
   const info = useApi<Company>("business");
   if (info.isLoading) return <Loading />;
-  return <Ready from={info}>{(b) => <div className={`${card} max-w-2xl p-4 sm:p-6`}><Saver submit={t("Save details")} after={() => { info.mutate(); act(async () => {}, "Company details saved", t); }} save={(v) => api("business", "PUT", { legal_name: v.legal_name, address: v.address, gstin: v.gstin, state_code: v.state_code, bank: v.bank, terms: v.terms, upi: v.upi, min_margin: Number(v.min_margin) })}>
+  return <Ready from={info}>{(b) => <div className={`${card} max-w-2xl p-4 sm:p-6`}><Saver submit={t("Save details")} after={() => { info.mutate(); act(async () => {}, "Company details saved", t); }} save={(v) => api("business", "PUT", { legal_name: v.legal_name, address: v.address, gstin: v.gstin, state_code: v.state_code, bank: v.bank, terms: v.terms, upi: v.upi, lut_no: v.lut_no, min_margin: Number(v.min_margin) })}>
     <p className="text-ink-soft">{t("These print on every quotation and invoice.")}</p>
     <Field label={t("Company name")}><input name="legal_name" required defaultValue={b.legal_name} className={field} /></Field><Field label={t("Address")}><textarea name="address" required rows={3} defaultValue={b.address} className={field} /></Field>
     <div className="grid gap-4 sm:grid-cols-2"><Field label="GSTIN"><input name="gstin" maxLength={15} defaultValue={b.gstin} className={`${field} uppercase`} /></Field><Field label={t("State")}><StateSelect value={b.state_code} /></Field></div>
     <Field label={t("UPI ID (prints a payment code on invoices)")}><input name="upi" defaultValue={b.upi} placeholder="name@bank" autoCapitalize="none" className={field} /></Field>
+    <Field label={t("LUT number, for exports without GST (optional)")}><input name="lut_no" maxLength={40} defaultValue={b.lut_no} className={`${field} uppercase`} /></Field>
     <Field label={t("Bank details")}><textarea name="bank" rows={3} defaultValue={b.bank} className={field} /></Field><Field label={t("Terms")}><textarea name="terms" rows={3} defaultValue={b.terms} className={field} /></Field>
     <Field label={t("Lowest margin % without approval (0 turns this off)")}><input name="min_margin" required inputMode="numeric" pattern="[0-9]{1,2}" defaultValue={b.min_margin} className={field} /></Field></Saver></div>}</Ready>;
 }

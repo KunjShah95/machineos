@@ -2,13 +2,13 @@
 export type Part = "quotes" | "money" | "reminders" | "marketing" | "attendance" | "orders" | "service" | "stock" | "ai";
 export const parts: Record<Part, { label: string; about: string; needs?: Part }> = {
   quotes: { label: "Quotations", about: "Price list, quotations and price approval" },
-  money: { label: "Money", about: "Invoices, payments, bills and GST reports", needs: "quotes" },
+  money: { label: "Money", about: "Invoices, credit notes, direct sales, payments, bills and GST reports", needs: "quotes" },
   reminders: { label: "Reminders", about: "Payment reminders and quotation follow-ups on WhatsApp", needs: "quotes" },
   marketing: { label: "Marketing", about: "Where orders come from, and lists of customers to contact" },
   attendance: { label: "Attendance", about: "Who came to work, leave and overtime" },
-  orders: { label: "Orders", about: "Purchase order check, production stages and order updates for customers", needs: "quotes" },
+  orders: { label: "Orders", about: "Purchase order check, job cards with QR codes, loading by scanning and order updates for customers", needs: "quotes" },
   service: { label: "Machines", about: "Machines at customers, QR service requests and service dates" },
-  stock: { label: "Stock", about: "Raw material, what open orders need, and orders to suppliers", needs: "quotes" },
+  stock: { label: "Stock", about: "Raw material and finished goods, what open orders need, and orders to suppliers", needs: "quotes" },
   ai: { label: "AI reading", about: "Reads customer messages and purchase orders for you. Their text is sent to an outside AI service", needs: "quotes" },
 };
 export const partKeys = Object.keys(parts) as Part[];
@@ -33,7 +33,8 @@ export function partOf(path: string): Part | undefined {
   if (/^customers\/:id\/inquiry$|^quotes\/:id\/po\/read$/.test(path)) return "ai";
   if (/^quotes\/:id\/po(\/|$)/.test(path)) return "orders";
   if (/^machines(\/|$)/.test(path)) return "service";
-  if (/^(invoices|payments|bills|accounts)(\/|$)|^quotes\/:id\/(invoice|payments)$/.test(path)) return "money";
+  if (/^(jobs|dispatches|scan)(\/|$)/.test(path)) return "orders";
+  if (/^(invoices|payments|bills|accounts|credits|sales)(\/|$)|^quotes\/:id\/(invoice|payments)$/.test(path)) return "money";
   if (/^(quotes|products)(\/|$)|^customers\/:id\/documents$/.test(path)) return "quotes";
   return partKeys.find((k) => path === k || path.startsWith(`${k}/`));
 }
@@ -43,5 +44,5 @@ export type Extra = { key: string; label: string };
 export type Settings = { stages?: Record<string, string>; fields?: { customer?: Extra[]; product?: Extra[] } };
 export const stageKeys = ["new", "qualified", "quoted", "follow_up", "won", "lost"] as const;
 /** GST allows 16 characters in an invoice number: prefix, year such as 26-27, and 4 digits. */
-export const series = { QT: "Quotation", INV: "Invoice", RCT: "Payment receipt", PV: "Expense voucher" } as const;
+export const series = { QT: "Quotation", INV: "Invoice", RCT: "Payment receipt", PV: "Expense voucher", CN: "Credit note", SO: "Direct sale", DC: "Delivery challan", JC: "Job card" } as const;
 export type Series = keyof typeof series;

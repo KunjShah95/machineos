@@ -58,7 +58,7 @@ it("keeps customer chats and the pipeline away from marketing and accounts", asy
     assert.equal((await call("PATCH", `customers/${customer}`, role, { name: "x" })).status, 403);
     assert.equal((await call("POST", "tasks", role, { title: "x", customer_id: customer })).status, 409);
     const o = (await call("GET", "overview?view=service", role)).data;
-    assert.deepEqual([o.customers, o.waiting, o.stages, o.jobs, o.workload], [0, [], [], [], []]);
+    assert.deepEqual([o.customers, o.waiting, o.jobs, o.workload], [0, [], [], []]);
   }
 });
 it("shows accounts only accepted orders, without cost, and lets it bill but not sell", async () => {

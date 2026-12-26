@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from "react";
 import { factoryRows } from "./i18n-factory.ts";
+import { floorRows } from "./i18n-floor.ts";
 import { templateRows } from "./i18n-templates.ts";
 import { rows as general } from "./i18n-text.ts";
 
-export const rows = [...general, ...templateRows, ...factoryRows];
+export const rows = [...general, ...templateRows, ...factoryRows, ...floorRows];
 
 export const languages = { en: "English", hi: "हिन्दी", gu: "ગુજરાતી" } as const;
 export type Lang = keyof typeof languages;

@@ -13,6 +13,11 @@ import { activities } from "../lib/activity.ts";
 import { attendanceRoutes } from "./attendance.ts";
 import { reminderRoutes } from "./reminders.ts";
 import { documentRoutes } from "./documents.ts";
+import { creditRoutes } from "./credits.ts";
+import { dispatchRoutes } from "./dispatch.ts";
+import { floorRoutes, publicJob, publicStep } from "./floor.ts";
+import { saleRoutes } from "./sales.ts";
+import { todayRoutes } from "./today.ts";
 import { chatRoutes, fillGroupAdmins, unreadChats } from "./chats.ts";
 import { sql, tenantDb } from "./db.ts";
 import { inquiryRoutes } from "./inquiry.ts";
@@ -60,6 +65,11 @@ const routes: Record<string, Handler> = {
   ...orderRoutes,
   ...machineRoutes,
   ...stockRoutes,
+  ...creditRoutes,
+  ...floorRoutes,
+  ...dispatchRoutes,
+  ...saleRoutes,
+  ...todayRoutes,
   "GET team": ({ user, db }) => db((tx) => user.role === "admin"
     ? tx`select id, name, email, role, active, two_step from users order by active desc, created_at`
     : tx`select id, name, role, active from users where active order by created_at`),
@@ -117,19 +127,14 @@ const routes: Record<string, Handler> = {
       const jobs = await tx`select t.id, t.title, t.body, t.stage, t.priority, t.due_on::text, t.customer_id, t.machine_id, c.name as customer, c.company, c.phone, c.city, u.name as assignee
         from tasks t left join customers c on c.id = t.customer_id join users u on u.id = t.assignee_id where t.stage <> 'done' and t.assignee_id ${jobOwner}
         order by t.due_on nulls last, t.priority = 'high' desc, t.position limit 100`;
-      return { ...common, stages: [], week: [], jobs, workload: [] };
+      return { ...common, jobs, workload: [] };
     }
-    const stages = await tx`select stage, count(*)::int as n, (array_agg(name order by last_message_at desc nulls last))[1:3] as people from customers c where ${customers} group by stage`;
-    const week = await tx`select d::date::text as day, count(m.id)::int as n from generate_series(${counts.today}::date - 6, ${counts.today}::date, interval '1 day') d
-      left join (select m.id, m.at from messages m join customers c on c.id = m.customer_id where m.direction = 'in' and m.at > now() - interval '8 days' and ${customers}) m
-        on m.at >= d::date::timestamp at time zone 'Asia/Kolkata' and m.at < (d::date + 1)::timestamp at time zone 'Asia/Kolkata'
-      group by d order by d`;
     const workload = isAdmin ? await tx`select u.id, u.name, u.role,
         (select count(*)::int from customers c join lateral (select direction from messages where customer_id = c.id order by at desc limit 1) m on m.direction = 'in' where c.owner_id = u.id) as replies,
         (select count(*)::int from tasks t where t.assignee_id = u.id and t.stage <> 'done') as open,
         (select count(*)::int from tasks t where t.assignee_id = u.id and t.stage <> 'done' and t.due_on < ${counts.today}::date) as late
       from users u where u.active order by late desc, replies desc, open desc, u.name` : [];
-    return { ...common, stages, week, jobs: [], workload };
+    return { ...common, jobs: [], workload };
   }),
 
   "GET customers": ({ db, user, query }) => db(async (tx) => {
@@ -323,6 +328,8 @@ const routes: Record<string, Handler> = {
 /** Pages opened from a link or a code, without signing in. The long random token is the key. */
 const publicRoutes: Record<string, (r: Request, query: URLSearchParams) => Promise<unknown>> = {
   "GET public/track": (_, query) => publicOrder(query, sql),
+  "GET public/job": (_, query) => publicJob(query),
+  "POST public/job": (r) => publicStep(r),
   "GET public/machine": (_, query) => publicMachine(query),
   "POST public/machine": (r) => requestService(r),
 };

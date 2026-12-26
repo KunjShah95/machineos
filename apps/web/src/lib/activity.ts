@@ -1,5 +1,5 @@
 /** What the activity log records: the sentence shown, and what the change was about. */
-export type Subject = "customers" | "tasks" | "quotes" | "invoices" | "payments" | "bills" | "products" | "users" | "workers" | "chats" | "invites" | "orders" | "machines" | "materials" | "supplier_orders";
+export type Subject = "customers" | "tasks" | "quotes" | "invoices" | "payments" | "bills" | "products" | "users" | "workers" | "chats" | "invites" | "orders" | "machines" | "materials" | "supplier_orders" | "jobs" | "dispatches" | "credit_notes";
 export const activities: Record<string, readonly [label: string, subject?: Subject]> = {
   "POST auth/login": ["Signed in"], "POST auth/reset-password": ["Reset their password"], "POST auth/password": ["Changed their password"], "POST auth/invite/accept": ["Joined from an invite"],
   "POST auth/two-step/on": ["Turned on two-step login"], "POST auth/two-step/off": ["Turned off two-step login"], "POST auth/logout-others": ["Signed out their other devices"], "PATCH auth/me": ["Changed their name"],
@@ -20,6 +20,12 @@ export const activities: Record<string, readonly [label: string, subject?: Subje
   "POST machines": ["Added a machine", "machines"], "POST machines/import": ["Imported machines"], "PATCH machines/:id": ["Changed a machine", "machines"], "POST machines/:id/serviced": ["Serviced a machine", "machines"],
   "POST stock/materials": ["Changed the material list"], "PATCH stock/materials/:id": ["Changed a material", "materials"], "POST stock/materials/:id/move": ["Changed stock", "materials"], "PUT stock/recipes/:id": ["Changed what a product uses", "products"],
   "POST stock/orders": ["Ordered from a supplier", "supplier_orders"], "POST stock/orders/:id/close": ["Closed a supplier order", "supplier_orders"],
+  "POST stock/products/:id/count": ["Counted finished goods", "products"],
+  "PATCH invoices/:id/transport": ["Added transport details", "invoices"], "POST invoices/:id/credits": ["Made a credit note", "invoices"], "POST credits/:id/refund": ["Paid a customer back", "credit_notes"], "POST credits/:id/cancel": ["Cancelled a credit note", "credit_notes"], "POST credits/:id/send": ["Sent a credit note", "credit_notes"],
+  "POST quotes/:id/proforma/send": ["Sent a proforma invoice", "quotes"], "POST sales": ["Made a direct sale", "quotes"], "POST sales/import": ["Brought in orders"], "POST sales/:id/cancel": ["Cancelled a direct sale", "quotes"], "POST sales/:id/send": ["Sent an invoice", "quotes"],
+  "POST orders/:id/jobs": ["Made job cards", "orders"], "POST jobs": ["Made job cards", "jobs"], "POST jobs/:id/step": ["Updated a job card", "jobs"], "POST jobs/:id/cancel": ["Cancelled a job card", "jobs"], "PUT jobs/steps": ["Changed factory steps"], "PUT jobs/steps/:id": ["Changed factory steps", "products"],
+  "POST jobs/workers": ["Gave a worker a PIN", "workers"], "POST jobs/workers/:id/pin": ["Gave a worker a PIN", "workers"],
+  "POST orders/:id/dispatches": ["Started loading", "orders"], "POST dispatches/:id/out": ["Sent a load", "dispatches"], "PATCH dispatches/:id": ["Changed a load", "dispatches"], "POST dispatches/:id/cancel": ["Cancelled a load", "dispatches"],
   "POST attendance": ["Marked attendance"], "POST attendance/rest": ["Marked attendance"], "POST attendance/workers": ["Added a worker", "workers"], "PATCH attendance/workers/:id": ["Changed a worker", "workers"],
   "POST support": ["Allowed support to look for 24 hours"], "DELETE support": ["Stopped support from looking"], "support/open": ["Opened the company to look"],
   "POST chats": ["Started a chat", "chats"], "PATCH chats/:id": ["Changed a group", "chats"], "POST chats/:id/members": ["Added people to a group", "chats"], "POST chats/:id/remove": ["Removed someone from a group", "chats"], "POST chats/:id/leave": ["Left a group", "chats"],
@@ -29,6 +35,7 @@ export const unlogged = [
   "POST customers/:id/messages", "POST customers/:id/files", "POST customers/:id/template", "POST customers/:id/template-file", "POST customers/:id/seen", "POST tasks/:id/files",
   "POST chats/:id/messages", "POST chats/:id/files", "POST chats/:id/seen", "POST notices/seen", "PUT notices/off",
   "POST customers/:id/inquiry", "POST quotes/:id/po/read", "POST quotes/:id/po/file",
+  "POST dispatches/:id/scan", "POST dispatches/:id/items", "POST dispatches/:id/remove",
   "POST auth/two-step/start", "POST auth/confirm", "POST auth/verify",
 ];
 export const fieldNames: Record<string, string> = {

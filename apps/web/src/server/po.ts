@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { only, type User } from "./access.ts";
 import { askAi, paper, words } from "./ai.ts";
-import { acceptQuote, findQuote } from "./business.ts";
+import { acceptQuote, findQuote, quantity } from "./business.ts";
 import type { Tx } from "./db.ts";
 import { type Handler, must, read } from "./http.ts";
 import { HttpError } from "./security.ts";
@@ -13,7 +13,7 @@ import { comparePo, type Po, type Terms } from "../lib/po.ts";
 const paise = z.number().int().min(0).max(1e13);
 const poIn = z.object({
   number: z.string().trim().min(1).max(60), po_on: z.iso.date().nullable(), total: paise.nullable(), terms: termsIn,
-  lines: z.array(z.object({ at: z.number().int().min(0).max(49).nullable(), name: z.string().trim().min(1).max(200), qty: z.number().int().min(1).max(100000), price: paise })).min(1).max(100),
+  lines: z.array(z.object({ at: z.number().int().min(0).max(49).nullable(), name: z.string().trim().min(1).max(200), qty: quantity, price: paise })).min(1).max(100),
 });
 type Quote = QuoteForPo;
 async function open(tx: Tx, user: User, id: string) {
@@ -97,7 +97,7 @@ export const poRoutes: Record<string, Handler> = {
     const terms: Terms = { advance: whole(r.advance, 100), delivery_days: whole(r.delivery_days, 2000), warranty_months: whole(r.warranty_months, 240), installation: r.installation ?? undefined, freight: r.freight ?? undefined };
     return {
       number: (r.number ?? "").slice(0, 60), po_on: /^20\d\d-\d\d-\d\d$/.test(r.date ?? "") && !Number.isNaN(Date.parse(r.date!)) ? r.date : null, total: rupees(r.total), terms,
-      lines: r.lines.slice(0, 100).map((l) => { const at = Number(/^Q(\d+)$/.exec(l.quoted ?? "")?.[1]) - 1; return { at: q.lines[at] ? at : null, name: l.name.slice(0, 200), qty: l.qty && Number.isInteger(l.qty) && l.qty > 0 ? l.qty : null, price: rupees(l.price) }; }),
+      lines: r.lines.slice(0, 100).map((l) => { const at = Number(/^Q(\d+)$/.exec(l.quoted ?? "")?.[1]) - 1; return { at: q.lines[at] ? at : null, name: l.name.slice(0, 200), qty: l.qty && l.qty > 0 && l.qty <= 1e6 ? l.qty : null, price: rupees(l.price) }; }),
     };
   },
 };

@@ -6,7 +6,7 @@ import { customerStages, useMe, type FileRef } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
 import type { SaveState } from "@/lib/keep";
 
-export const field = "w-full rounded-label border border-[#8b94a3] bg-white px-3 py-2.5 text-base focus:border-thread focus:outline-2 focus:outline-offset-0 focus:outline-thread";
+export const field = "w-full rounded-label border border-[#8b94a3] bg-white min-h-[2.875rem] px-3 py-2.5 text-base focus:border-thread focus:outline-2 focus:outline-offset-0 focus:outline-thread";
 export const primary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-label bg-thread px-4 text-base font-semibold text-white shadow-[0_1px_2px_rgb(18_22_31/0.2)] transition-[background-color,transform] duration-150 hover:bg-thread-deep active:scale-[0.98] disabled:opacity-55";
 export const soft = "inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-label bg-thread-tint px-4 text-base font-semibold text-thread-deep transition-[background-color,color,transform] duration-150 hover:bg-thread hover:text-white active:scale-[0.98] disabled:opacity-55";
 export const quiet = "inline-flex min-h-11 items-center justify-center gap-2 rounded-label border border-line bg-paper px-4 text-base font-medium transition-[background-color,transform] duration-150 hover:bg-cloth active:scale-[0.98] disabled:opacity-55";

@@ -13,15 +13,17 @@ const materialIn = z.object({ name: z.string().trim().min(1).max(200), unit: z.s
 const orderLines = z.array(z.object({ material_id: z.uuid(), qty: amount.refine((v) => v > 0, "enter how much to order") })).min(1).max(100);
 
 /** An order needs material until production starts, because that is when it leaves the store. */
-export const levels = (tx: Tx) => tx`select m.id, m.name, m.unit, m.min_level::float8, m.supplier, m.supplier_phone, s.have::float8, n.need::float8, w.coming::float8 from materials m
+export const levels = (tx: Tx) => tx`select m.id, m.name, m.unit, m.min_level::float8, m.supplier, m.supplier_phone, s.have::float8, (n.need + k.need)::float8 as need, w.coming::float8 from materials m
   left join lateral (select coalesce(sum(qty), 0) as have from stock_moves where material_id = m.id) s on true
   left join lateral (select coalesce(sum(r.qty * (l->>'qty')::numeric), 0) as need from orders o join quotes q on q.id = o.quote_id cross join lateral jsonb_array_elements(q.lines) l
-    join recipes r on r.product_id::text = l->>'product_id' and r.material_id = m.id where o.stage in ('confirmed', 'material') and o.materials_used_at is null) n on true
+    join recipes r on r.product_id::text = l->>'product_id' and r.material_id = m.id where o.stage in ('confirmed', 'material') and o.materials_used_at is null and not exists (select 1 from products p where p.id = r.product_id and p.track and not exists (select 1 from jobs j where j.order_id = o.id and j.product_id = p.id and j.cancelled_at is null))) n on true
+  left join lateral (select coalesce(sum(r.qty * j.qty), 0) as need from jobs j join recipes r on r.product_id = j.product_id and r.material_id = m.id
+    where j.order_id is null and j.cancelled_at is null and j.done_at is null and not exists (select 1 from job_steps s where s.job_id = j.id and s.started_at is not null)) k on true
   left join lateral (select coalesce(sum((l->>'qty')::numeric), 0) as coming from supplier_orders p cross join lateral jsonb_array_elements(p.lines) l where p.status = 'ordered' and l->>'material_id' = m.id::text) w on true
   where m.active`;
 
 /** Called once per order, when production starts. The store can go below zero: that means the count was wrong, and it shows. */
-export async function takeMaterials(tx: Tx, user: User, about: string, lines: Line[]) {
+export async function takeMaterials(tx: Tx, user: Pick<User, "id" | "tenant_id">, about: string, lines: Pick<Line, "product_id" | "qty">[]) {
   const made = lines.filter((l) => l.product_id).map((l) => ({ id: l.product_id, qty: l.qty }));
   if (!made.length) return;
   await tx`insert into stock_moves (tenant_id, material_id, qty, why, about, by_user)
@@ -57,6 +59,22 @@ export const stockRoutes: Record<string, Handler> = {
       if (b.why === "count") return count(tx, user, id, b.qty, b.about);
       must((await tx`select id from materials where id = ${id} for update`)[0], "material");
       await tx`insert into stock_moves ${tx({ tenant_id: user.tenant_id, material_id: id, qty: b.why === "in" ? b.qty : -b.qty, why: b.why, about: b.about, by_user: user.id })}`;
+    });
+    return { ok: true };
+  },
+  /** Finished goods. Only products someone chose to count. */
+  "GET stock/products": ({ user, db }) => {
+    only(user, "admin", "sales", "accounts");
+    return db((tx) => tx`select p.id, p.name, p.unit, p.track, p.price::float8, coalesce((select sum(v.qty) from product_moves v where v.product_id = p.id), 0)::float8 as have,
+      (select coalesce(sum(j.qty), 0)::float8 from jobs j where j.product_id = p.id and j.order_id is null and j.done_at is null and j.cancelled_at is null) as making from products p where p.active order by p.track desc, p.name`);
+  },
+  "POST stock/products/:id/count": async ({ request, id, user, db }) => {
+    only(user, "admin", "accounts");
+    const { qty, about } = await read(request, z.object({ qty: amount.nullable(), about: z.string().trim().max(200).default("") }));
+    await db(async (tx) => {
+      must((await tx`update products set track = ${qty !== null} where id = ${id} returning id`)[0], "product"); // also locks it
+      if (qty !== null) await tx`insert into product_moves (tenant_id, product_id, qty, why, about, by_user) select ${user.tenant_id}::uuid, ${id}::uuid, d, 'count', ${about}, ${user.id}::uuid
+        from (select ${qty}::numeric - coalesce(sum(qty), 0) as d from product_moves where product_id = ${id}) x where d <> 0`;
     });
     return { ok: true };
   },

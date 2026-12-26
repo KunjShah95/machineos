@@ -10,11 +10,12 @@ import { Dialog, Field, field, Loading, primary, Problem, quiet } from "../crm/p
 import { toast } from "../crm/toast";
 import { Empty, Ready } from "./bits";
 
-type Kind = "quotes" | "invoices" | "payments";
+type Kind = "quotes" | "invoices" | "payments" | "proforma" | "sales" | "credits";
 type Doc = { kind: Kind; id: string; number: string; amount: number; at: string };
 type Sendable = { name: string; reachable: boolean; open: boolean; documents: Doc[] };
 type Template = { name: string; language: string; body: string };
-const names: Record<Kind, string> = { quotes: "Quotation", invoices: "Invoice", payments: "Payment receipt" };
+const names: Record<Kind, string> = { quotes: "Quotation", invoices: "Invoice", payments: "Payment receipt", proforma: "Proforma invoice", sales: "Direct sale", credits: "Credit note" };
+const pathOf = (d: Pick<Doc, "kind" | "id">) => d.kind === "proforma" ? `quotes/${d.id}/proforma` : `${d.kind}/${d.id}`;
 
 export function PdfLink({ href, label = "Open PDF" }: { href: string; label?: string }) {
   const t = useT();
@@ -58,7 +59,7 @@ function Send({ to, doc, onSent }: { to: Sendable; doc: Pick<Doc, "kind" | "id" 
     const text = String(new FormData(e.currentTarget).get("text") ?? "");
     setState({ busy: true });
     try {
-      await api(`${doc.kind}/${doc.id}/send`, "POST", chosen ? { template: { ...chosen, params: values } } : { text });
+      await api(`${pathOf(doc)}/send`, "POST", chosen ? { template: { ...chosen, params: values } } : { text });
       mutate((k) => typeof k === "string" && (k.startsWith("quotes") || k.startsWith("customers")));
       toast(t("Sent to {name}", { name: to.name }));
       onSent();
@@ -66,7 +67,7 @@ function Send({ to, doc, onSent }: { to: Sendable; doc: Pick<Doc, "kind" | "id" 
   };
   return (
     <form onSubmit={send} className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-label bg-cloth p-3"><p><strong className="block font-semibold">{t(names[doc.kind])} {doc.number}</strong><span className="text-ink-soft">{t("To {name}", { name: to.name })}</span></p><PdfLink href={`${doc.kind}/${doc.id}`} label="Check it first" /></div>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-label bg-cloth p-3"><p><strong className="block font-semibold">{t(names[doc.kind])} {doc.number}</strong><span className="text-ink-soft">{t("To {name}", { name: to.name })}</span></p><PdfLink href={pathOf(doc)} label="Check it first" /></div>
       {!to.reachable ? <p>{t("Add this customer's WhatsApp number first.")}</p>
         : to.open ? <Field label={t("Message (optional)")}><textarea name="text" rows={3} maxLength={1024} className={field} /></Field>
         : templates.error ? <Problem>{t(templates.error.message)}</Problem>

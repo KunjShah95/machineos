@@ -36,13 +36,27 @@ Off until `AI_KEY` and `AI_MODEL` are in `.env.local` **and** an admin ticks "AI
 
 It has only been tested against a stand-in so far, not a real AI service. PDF reading depends on the service you choose. Pasted text always works.
 
+## Factory floor, loading and direct sales
+
+1. In Factory, "Steps and PINs": write your steps and give each worker a PIN. A worker needs no login.
+2. Open an order, "Make job cards", and print them. A worker scans the card with a phone, enters the PIN once, and starts and finishes steps. The order moves from confirmed to making to ready by itself.
+3. Open the order, "Load by scanning". Scan each machine into the truck. A wrong or unfinished machine is refused. Sending makes the delivery challan.
+4. Direct sales: counter, phone, website or marketplace. One form makes the sale, the GST invoice and the payment, and an order if it has to be delivered. Marketplace orders come in by pasting rows from Excel. There is no live link to a marketplace yet.
+5. Stock, "Finished goods": count what you keep ready. Only counted products go up and down by themselves.
+
+The camera works only on an HTTPS address (or localhost). Typing the number always works.
+
+Not built: e-invoice (IRN) and making the e-way bill. The app only prints a number you type in. Check with your accountant if your turnover needs e-invoices. Also not built: prices in other currencies, and an invoice for part of an order.
+
 ## Before you print QR codes
 
-The code on each machine contains `NEXT_PUBLIC_SITE_URL`. Set it to your final web address and rebuild first. Codes printed with another address stop working when it changes.
+The code on each machine and job card contains `NEXT_PUBLIC_SITE_URL`. Set it to your final web address and rebuild first. Codes printed with another address stop working when it changes.
 
 ## Where things are
 
 - `src/server/po.ts`, `src/lib/po.ts`: purchase order check. `orders.ts`: stages and tracking page. `machines.ts`: QR and service. `stock.ts`: material, what products use, supplier orders.
+- `floor.ts`: job cards, steps, worker PINs. `dispatch.ts`: loads and challans. `sales.ts`: direct sales. `credits.ts`: credit notes. `src/lib/jobs.ts`: which step may be done now.
+- `today.ts`, `src/components/today/`: the first screen, one layout for every role. `src/lib/notices.ts` decides who is told what.
 - `src/server/ai.ts`: the only file that talks to the AI service, with a daily limit per company
 - `src/app/(public)`: pages opened from a link or a QR code, without signing in
 

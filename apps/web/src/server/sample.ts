@@ -41,6 +41,8 @@ export const sampleRoutes: Record<string, Handler> = {
       await tx`delete from tasks where sample or customer_id in (${gone})`;
       await tx`update machines set customer_id = null where customer_id in (${gone})`;
       await tx`delete from customers where sample`;
+      // One that was made or counted stays, so its job cards and stock keep their name.
+      await tx`update products p set sample = false where sample and (exists (select 1 from jobs j where j.product_id = p.id) or exists (select 1 from product_moves v where v.product_id = p.id))`;
       await tx`delete from products where sample`;
       return { kept, files };
     });
