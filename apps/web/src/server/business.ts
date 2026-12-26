@@ -69,8 +69,10 @@ function forUser(user: User, q: Record<string, unknown>) {
   return { ...without(q, "cost"), lines: (q.lines as Line[]).map((l) => without(l, "cost")) };
 }
 export async function findQuote(tx: Tx, user: User, id: string, lock = false) {
+  // Lock first, then read. One statement would keep the payments it saw before it waited for the lock.
+  if (lock) await tx`select 1 from quotes where id = ${id} for update`;
   const [q] = await tx`select ${quoteCols(tx)} from quotes q join customers c on c.id = q.customer_id join users u on u.id = q.created_by
-    where q.id = ${id} and ${seesQuote(tx, user)} ${lock ? tx`for update of q` : tx``}`;
+    where q.id = ${id} and ${seesQuote(tx, user)}`;
   return must(q, "quotation");
 }
 async function priced(tx: Tx, user: User, b: z.infer<typeof quoteIn>) {
