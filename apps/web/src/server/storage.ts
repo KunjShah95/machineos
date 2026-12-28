@@ -22,6 +22,7 @@ export type Upload = { data: Buffer; mime: string; name: string };
 export async function save(tenant: string, data: Buffer) {
   const key = `${tenant}/${randomUUID()}`, cloud = bucket();
   if (cloud) { await cloud.save(key, data); return key; }
+  if (env.vercel) throw new HttpError(503, "File storage isn't set up on this server yet.");
   await mkdir(path.dirname(at(key)), { recursive: true });
   await writeFile(at(key), data);
   return key;

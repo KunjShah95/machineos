@@ -5,6 +5,7 @@ import { CheckCircle, FileMagnifyingGlass, Plus, Trash, WarningCircle, XCircle }
 import { api, dueDay, upload, useApi, useHas, useMe, type FileRef } from "@/lib/crm";
 import { useT, type T } from "@/lib/i18n";
 import { rupees, toPaise } from "@/lib/money";
+import { fit } from "@/lib/photo";
 import { termKeys, termNames, type Level, type PoLine, type Row, type TermKey, type Terms } from "@/lib/po";
 import { Attachment, Dialog, Field, field, primary, Problem, quiet, soft } from "../crm/parts";
 import { toast } from "../crm/toast";
@@ -87,8 +88,8 @@ function Form({ q, po, after }: { q: Quotation; po: Saved | null; after: () => v
   const readIt = async () => {
     setState({ busy: "read" });
     const form = new FormData();
-    if (file) form.set("file", file);
     try {
+      if (file) form.set("file", await fit(file));
       const r = await api<ReadPo>(`quotes/${q.id}/po/read`, "POST", file ? form : { text });
       setHead({ number: r.number, po_on: r.po_on ?? "", total: money(r.total) }); setTerms(r.terms);
       if (r.lines.length) setLines(r.lines.map((l) => ({ at: l.at === null ? "" : String(l.at), name: l.name, qty: l.qty ? String(l.qty) : "", price: money(l.price) })));

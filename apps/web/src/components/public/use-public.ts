@@ -4,6 +4,7 @@ import useSWR from "swr";
 export async function publicApi<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api/public/${path}`, init).catch(() => { throw new Error("We couldn't reach the server. Check your connection."); });
   const data = await res.json().catch(() => null);
+  if (res.status === 413 && !data) throw new Error("That file is too big to send.");
   if (!res.ok) throw new Error(data?.message ?? "Something went wrong. Try again.");
   return data;
 }

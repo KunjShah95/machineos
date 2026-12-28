@@ -280,7 +280,7 @@ const routes: Record<string, Handler> = {
       row = await find();
     }
     const inline = INLINE.has(row.mime);
-    return new Response(new Uint8Array(await load(row.storage_key)), {
+    return new Response(new Blob([new Uint8Array(await load(row.storage_key))]).stream(), { // sent in parts, which Vercel needs for a large file
       headers: {
         "Content-Type": inline ? row.mime : "application/octet-stream",
         "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(row.name)}`,

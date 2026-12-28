@@ -59,6 +59,8 @@ it("always encrypts a Supabase connection and refuses the port that mixes up ans
   assert.deepEqual(connection("postgres://a:b@aws-0-ap-south-1.pooler.supabase.com:5432/postgres", ""), { ssl: "require" });
   assert.deepEqual(connection("postgres://a:b@db.abc.supabase.co:5432/postgres", ""), { ssl: "require" });
   assert.deepEqual(connection("postgres://a:b@127.0.0.1:5544/machineos", ""), {});
+  const pem = "-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE-----"; // how a host's settings page often saves it
+  assert.deepEqual(connection("postgres://a:b@db.abc.supabase.co:5432/postgres", pem).ssl, { ca: pem.replaceAll("\\n", "\n"), rejectUnauthorized: true });
   assert.throws(() => connection("postgres://a:b@aws-0-ap-south-1.pooler.supabase.com:6543/postgres", ""), /5432/);
 });
 it("saves, opens and removes a file, and says when one is missing", async () => {

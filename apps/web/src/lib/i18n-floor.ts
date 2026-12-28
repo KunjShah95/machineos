@@ -216,6 +216,8 @@ export const floorRows: [string, string, string][] = [
   ["The price came down", "भाव कम हुआ", "ભાવ ઘટ્યો"],
   ["How many came back", "कितने वापस आए", "કેટલા પાછા આવ્યા"],
   ["Lower by, before GST (₹)", "कितना कम, GST से पहले (₹)", "કેટલું ઓછું, GST પહેલાં (₹)"],
+  ["That file is too big to send.", "यह फ़ाइल भेजने के लिए बहुत बड़ी है।", "આ ફાઇલ મોકલવા માટે ઘણી મોટી છે."],
+  ["File storage isn't set up on this server yet.", "इस सर्वर पर फ़ाइल रखने की जगह अभी तैयार नहीं है।", "આ સર્વર પર ફાઇલ રાખવાની જગ્યા હજી તૈયાર નથી."],
   ["Fill in at least one item.", "कम से कम एक आइटम भरें।", "ઓછામાં ઓછી એક આઇટમ ભરો."],
   ["₹ before GST", "₹ GST से पहले", "₹ GST પહેલાં"],
   ["Put the goods back in finished stock", "माल वापस तैयार स्टॉक में डालें", "માલ પાછો તૈયાર સ્ટોકમાં મૂકો"],

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Camera, CheckCircle } from "@phosphor-icons/react";
 import { dueDay, fullDay, isLate } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
+import { fit } from "@/lib/photo";
 import { card } from "../business/bits";
 import { LanguagePicker } from "../crm/language";
 import { Field, field, Loading, primary, Problem, quiet } from "../crm/parts";
@@ -25,8 +26,7 @@ export function MachinePage() {
     const data = JSON.stringify({ ...Object.fromEntries(new FormData(e.currentTarget)), t: token });
     setState({ busy: true });
     const form = new FormData();
-    if (file) { form.set("data", data); form.set("file", file); }
-    try { await publicApi("machine", { method: "POST", body: file ? form : data, headers: file ? undefined : { "Content-Type": "application/json" } }); setState({ sent: true }); }
+    try { if (file) { form.set("data", data); form.set("file", await fit(file)); } await publicApi("machine", { method: "POST", body: file ? form : data, headers: file ? undefined : { "Content-Type": "application/json" } }); setState({ sent: true }); }
     catch (err) { setState({ error: (err as Error).message }); }
   };
   const facts: [string, string][] = [["Serial number", m.serial]];

@@ -90,3 +90,10 @@ it("stops when the part is switched off", async () => {
   await c.call("admin", "PUT", "setup", { kind: "trader", parts: ["quotes", "money"] });
   assert.deepEqual(await go(at(7)), []);
 });
+it("starts no new company once its time is up, so the next hour can", async () => {
+  await c.call("admin", "PUT", "automation", { kinds: ["payment_late"], lang: "en", hour: 8, gap_days: 1, max_times: 3, service_tasks: false });
+  const last = async () => (await c.db((tx) => tx`select last_day::text from automations`))[0].last_day;
+  const before = await last();
+  await tick(new Date(`${day(40)}T11:00:00+05:30`), async () => ({ id: "x" }), Date.now() - 1);
+  assert.equal(await last(), before);
+});

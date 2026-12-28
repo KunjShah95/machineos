@@ -1,4 +1,4 @@
-/** What the app does by itself. src/instrumentation.ts starts it with the server; the database makes sure each company runs once a day. */
+/** What the app does by itself. src/instrumentation.ts starts it with the server, or Vercel calls /api/cron; the database makes sure each company runs once a day. */
 import type { User } from "./access.ts";
 import { sql, tenantDb } from "./db.ts";
 import { deliver } from "./deliver.ts";
@@ -21,8 +21,8 @@ async function runFor(user: User, send: Parameters<typeof sendDue>[0]) {
   await db((tx) => tx`update automations set last_at = now(), last_sent = ${result.sent}, last_failed = ${result.failed}, last_problem = ${result.problem}`);
 }
 /** Runs every company that is due. A crash halfway leaves the rest of that company for the next day, never a second message. */
-export async function tick(at = new Date(), send: Parameters<typeof sendDue>[0] = deliver) {
-  for (;;) {
+export async function tick(at = new Date(), send: Parameters<typeof sendDue>[0] = deliver, until = Infinity) {
+  while (Date.now() < until) {
     const [user] = await sql<User[]>`select * from automation_claim(${at})`;
     if (!user) return;
     await runFor(user, send).catch((e) => console.error("Daily run not saved:", e));

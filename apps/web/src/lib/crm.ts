@@ -2,6 +2,7 @@ import useSWR from "swr";
 import type { Kind, Part, Settings } from "./features";
 import { useStored } from "./stored";
 import { currentLang } from "./i18n.ts";
+import { fit } from "./photo.ts";
 
 export type FileRef = { id: string; name: string; mime: string; size: number };
 export type Customer = {
@@ -59,6 +60,7 @@ export async function api<T = unknown>(path: string, method = "GET", body?: obje
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load also clears cached customer data
   if (res.status === 401) window.location.assign("/login");
   const data = await res.json().catch(() => null);
+  if (res.status === 413 && !data) throw new Error("That file is too big to send.");
   if (!res.ok) throw new Error(data?.message ?? "Something went wrong. Try again.");
   return data;
 }
@@ -84,9 +86,9 @@ export function useOverview() {
 export const useApi = <T,>(path: string | null, every = 0) =>
   useSWR<T, Error>(path, (p: string) => api<T>(p), { refreshInterval: every, keepPreviousData: false });
 
-export function upload(path: string, file: File) {
+export async function upload(path: string, file: File) {
   const form = new FormData();
-  form.set("file", file);
+  form.set("file", await fit(file));
   return api(path, "POST", form);
 }
 

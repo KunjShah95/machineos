@@ -4,7 +4,7 @@ import { env } from "./env.ts";
 
 // Survives hot reloads in development, which would otherwise leak connections.
 const store = globalThis as unknown as { machineosSql?: postgres.Sql };
-export const sql = (store.machineosSql ??= postgres(env.databaseUrl, { max: env.databasePool, ...connection(env.databaseUrl), onnotice: () => {} }));
+export const sql = (store.machineosSql ??= postgres(env.databaseUrl, { max: env.databasePool, ...(env.vercel && { idle_timeout: env.idleSeconds }), ...connection(env.databaseUrl), onnotice: () => {} }));
 
 export type Tx = postgres.TransactionSql;
 

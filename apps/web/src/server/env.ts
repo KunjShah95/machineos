@@ -1,7 +1,14 @@
+const vercel = !!process.env.VERCEL;
 export const env = {
+  /** Many small servers that come and go, instead of one that stays on. */
+  vercel,
+  /** Vercel sends this with its hourly call. Without it, reminders never go out by themselves there. */
+  cronSecret: process.env.CRON_SECRET || "",
   databaseUrl: process.env.DATABASE_URL || "postgres://machineos_app:dev-only@127.0.0.1:5544/machineos",
   /** Connections each server keeps open. Every server together must stay under the limit of your database plan. */
-  databasePool: Number(process.env.DATABASE_POOL || 10),
+  databasePool: Number(process.env.DATABASE_POOL || (vercel ? 3 : 10)),
+  /** Seconds before an unused connection is closed on Vercel, where all servers share about 15. */
+  idleSeconds: 5,
   /** Files go to a private Supabase bucket when both are set, else into storageDir. */
   supabaseUrl: (process.env.SUPABASE_URL || "").replace(/\/$/, ""),
   supabaseKey: process.env.SUPABASE_SECRET_KEY || "",
@@ -14,7 +21,8 @@ export const env = {
   /** Any random string. Type the same one into Meta's webhook form. */
   metaVerifyToken: process.env.META_VERIFY_TOKEN || "",
   graphVersion: process.env.GRAPH_VERSION || "v27.0",
-  maxUploadMb: 25,
+  /** Vercel refuses anything over 4.5 MB before it reaches this app. */
+  maxUploadMb: vercel ? 4 : 25,
   /** Where links in emails point. Never taken from the request, which an attacker could change. */
   siteUrl: (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, ""),
   resendKey: process.env.RESEND_API_KEY || "",

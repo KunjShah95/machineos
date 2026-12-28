@@ -1,3 +1,8 @@
+import { letGo } from "@/server/awake";
 import { handle } from "@/server/routes";
 
-export { handle as DELETE, handle as GET, handle as PATCH, handle as POST, handle as PUT };
+function answer(request: Request) {
+  letGo();
+  return handle(request);
+}
+export { answer as DELETE, answer as GET, answer as PATCH, answer as POST, answer as PUT };

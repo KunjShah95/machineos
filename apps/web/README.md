@@ -34,6 +34,24 @@ On the server, set `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and the
 
 Tested against Supabase's own database (17.12) and storage programs running locally, not yet against a live project.
 
+## Put it on Vercel
+
+Do "Move to Supabase" first. Vercel keeps no files and has no database of its own.
+
+1. In Vercel: Add New > Project, choose this repository, and set **Root Directory** to `apps/web`.
+2. Under Environment Variables, for **Production only** (test versions of the site would otherwise change your real data):
+   - `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `TOKEN_KEY`: the same as in your `.env.local`. **Not** `MIGRATION_URL`.
+   - `CRON_SECRET`: a new random text of 32 letters and numbers. Reminders don't go out without it.
+   - `META_APP_SECRET`, `META_VERIFY_TOKEN`, `AI_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`: when you use them.
+   - `NEXT_PUBLIC_SITE_URL`: your own domain, once you have one. Until then links and QR codes use the `.vercel.app` address, so don't print QR codes yet.
+3. Deploy. A change to a variable only counts after a new deploy.
+
+It runs in Mumbai (`bom1` in `vercel.json`). If your Supabase project is somewhere else, change that to a region near it.
+
+On Vercel one file can be 4 MB at most. Larger photos are made smaller before sending; a larger PDF, video or recording is refused with a message. Vercel's free plan is for personal, non-commercial use: check their terms before real customers use it.
+
+If pages fail with "max clients reached", raise the pool size in Supabase (Database settings), or set `DATABASE_POOL` to 2.
+
 ## Connect WhatsApp
 
 1. Put your Meta app secret in `.env.local` as `META_APP_SECRET`. Never paste it in chat or commit it.
@@ -44,7 +62,7 @@ Sending and receiving have only been tested against a fake of Meta's API so far.
 
 ## What runs by itself
 
-`src/instrumentation.ts` starts a check every 5 minutes. For each company that switched it on (Reminders, "Automatic"), it sends the due reminders once a day and makes tasks for machines due for service. The database hands each company to one server only, so two servers never send twice. It needs a server that stays on: with serverless hosting, call `tick()` in `src/server/jobs.ts` from a scheduled job instead.
+`src/instrumentation.ts` starts a check every 5 minutes. For each company that switched it on (Reminders, "Automatic"), it sends the due reminders once a day and makes tasks for machines due for service. The database hands each company to one server only, so two servers never send twice. On Vercel, which has no server that stays on, `vercel.json` calls `/api/cron` once an hour from about 8:30 AM to 7:30 PM India time instead.
 
 Limits, all in `sendDue`: only wording Meta approved, between 8 AM and 8 PM India time, one message per customer per day, at most 50 per company per day, never after STOP, and follow-ups only to people who have written to you.
 
