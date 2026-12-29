@@ -36,12 +36,12 @@ export function Figures({ items }: { items: [label: string, value: string, alert
   return (
     <dl className={`${card} grid grid-cols-2 gap-px overflow-hidden bg-line! lg:grid-cols-4`}>
       {items.map(([label, value, alert]) => (
-        <div key={label} className="bg-paper px-4 py-3 sm:px-5 sm:py-4">
-          <dt className="flex items-center gap-2 text-[0.95rem] text-ink-soft">
-            {alert && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-block" />}
+        <div key={label} className={alert ? "relative bg-[#fff6f5] px-4 py-4 sm:px-5 sm:py-5" : "bg-paper px-4 py-4 sm:px-5 sm:py-5"}>
+          <dt className="flex items-center gap-2 text-sm font-medium text-ink-soft">
+            {alert && <span aria-hidden="true" className="absolute inset-y-4 left-0 w-1 rounded-r-full bg-block" />}
             <span className="min-w-0">{label}</span>
           </dt>
-          <dd className={`type-data mt-0.5 text-xl font-semibold tracking-tight break-words sm:text-2xl ${alert ? "text-block" : /^₹?0$/.test(value) ? "text-ink-soft" : "text-ink"}`}>{value}</dd>
+          <dd className={`type-data mt-2 text-xl font-semibold tracking-[-.035em] break-words tabular-nums sm:text-2xl xl:text-[1.75rem] ${alert ? "text-block" : /^₹?0$/.test(value) ? "text-ink-soft" : "text-ink"}`}>{value}</dd>
         </div>
       ))}
     </dl>

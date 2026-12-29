@@ -7,7 +7,7 @@ import { useT } from "@/lib/i18n";
 import type { SaveState } from "@/lib/keep";
 import { menu } from "./menu";
 
-export const field = "w-full rounded-label border border-[#8b94a3] bg-white min-h-[2.875rem] px-3 py-2.5 text-base focus:border-thread focus:outline-2 focus:outline-offset-0 focus:outline-thread";
+export const field = "w-full rounded-label border border-[#aab3c2] bg-paper shadow-xs transition-[border-color,box-shadow] hover:border-ink-soft focus:ring-4 focus:ring-thread/10 min-h-[2.875rem] px-3 py-2.5 text-base focus:border-thread focus:outline-2 focus:outline-offset-0 focus:outline-thread";
 export const primary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-label bg-thread px-4 text-base font-semibold text-white shadow-[0_1px_2px_rgb(18_22_31/0.2)] transition-[background-color,transform] duration-150 hover:bg-thread-deep active:scale-[0.98] disabled:opacity-55";
 export const soft = "inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-label bg-thread-tint px-4 text-base font-semibold text-thread-deep transition-[background-color,color,transform] duration-150 hover:bg-thread hover:text-white active:scale-[0.98] disabled:opacity-55";
 export const quiet = "inline-flex min-h-11 items-center justify-center gap-2 rounded-label border border-line bg-paper px-4 text-base font-medium transition-[background-color,transform] duration-150 hover:bg-cloth active:scale-[0.98] disabled:opacity-55";
@@ -37,10 +37,10 @@ export function StagePill({ stage }: { stage: string | null }) {
 }
 export function Tabs({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: [key: string, label: string, count?: number][] }) {
   return (
-    <div className="no-bar inline-flex max-w-full overflow-x-auto rounded-label border border-line/70 bg-cloth p-1 align-top">
+    <div className="no-bar inline-flex max-w-full overflow-x-auto max-sm:flex max-sm:flex-wrap max-sm:gap-1 rounded-label border border-line/70 bg-cloth p-1 align-top">
       {options.map(([key, label, count]) => (
-        <button key={key} type="button" aria-pressed={key === value} onClick={() => onChange(key)} className="min-h-10 shrink-0 rounded-[7px] px-3.5 focus-visible:-outline-offset-2 text-[0.95rem] font-medium whitespace-nowrap text-ink-soft transition-[background-color,color,box-shadow] duration-150 hover:text-ink aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-[0_1px_2px_rgb(18_22_31/0.08)]">
-          {label}{count !== undefined && <span className="type-data ml-1.5 text-sm text-ink-soft">{count}</span>}
+        <button key={key} type="button" aria-pressed={key === value} onClick={() => onChange(key)} className="group/tab max-sm:flex-auto max-sm:whitespace-normal max-sm:px-2 max-sm:text-sm min-h-11 shrink-0 rounded-lg px-3.5 focus-visible:-outline-offset-2 text-[0.95rem] font-medium whitespace-nowrap text-ink-soft transition-[background-color,color,box-shadow] duration-150 hover:text-ink aria-pressed:bg-paper aria-pressed:text-thread-deep aria-pressed:shadow-[0_1px_2px_rgb(18_22_31/0.08)]">
+          {label}{count !== undefined && <span className="type-data ml-2 inline-block min-w-5 rounded-md bg-cloth-deep px-1.5 text-xs leading-5 text-ink-soft group-aria-pressed/tab:bg-thread-tint group-aria-pressed/tab:text-thread-deep">{count}</span>}
         </button>
       ))}
     </div>
@@ -73,7 +73,19 @@ export function SaveNote({ save }: { save: { state: SaveState; flush: () => void
 export function PageHead({ title, children }: { title: string; children?: ReactNode }) {
   const t = useT();
   const page = menu.find((p) => t(p.label) === title);
-  return <header className="sticky top-0 z-20 flex min-h-20 flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-line bg-paper/90 px-4 py-3 backdrop-blur-md lg:px-6"><div className="min-w-0"><h1 className="text-[1.7rem] leading-tight font-semibold tracking-tight text-ink">{title}</h1>{page && <p className="leading-snug text-ink-soft">{t(page.about)}</p>}</div>{children}</header>;
+  const Icon = page?.icon;
+  return (
+    <header className="sticky top-0 z-20 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-line bg-paper/95 px-4 py-3 backdrop-blur-md lg:px-6 lg:py-4">
+      <div className="flex min-w-0 items-center gap-3">
+        {Icon && <span className="hidden size-11 shrink-0 place-items-center rounded-xl bg-thread-tint text-thread sm:grid"><Icon size={24} weight="duotone" aria-hidden="true" /></span>}
+        <div>
+          <h1 className="text-2xl leading-tight font-semibold tracking-[-.035em] text-ink sm:text-[1.7rem]">{title}</h1>
+          {page && <p className="mt-0.5 hidden max-w-[60ch] text-sm leading-snug text-ink-soft md:block">{t(page.about)}</p>}
+        </div>
+      </div>
+      {children}
+    </header>
+  );
 }
 export function Loading() {
   const bone = "animate-pulse rounded-label bg-cloth-deep";

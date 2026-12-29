@@ -25,6 +25,10 @@ export function Board() {
   if (!data) return error ? <div className="p-8"><Problem>{tr(error.message)}</Problem></div> : <Loading />;
   const open = data.find((t) => t.id === openId);
 
+  const columns = Object.entries(taskStages).map(([stage, label]) => ({
+    stage, label, cards: data.filter((task) => task.stage === stage),
+  }));
+  const completed = columns.find(({ stage }) => stage === "done")?.cards.length ?? 0;
   const drop = ({ draggableId, source, destination }: DropResult) => {
     if (!destination || (destination.droppableId === source.droppableId && destination.index === source.index)) return;
     move(draggableId, destination.droppableId, destination.index, data);
@@ -58,24 +62,42 @@ export function Board() {
     <div className="flex h-full flex-col">
       <PageHead title={tr("Tasks")}><button type="button" onClick={() => setAdding("todo")} className={primary}><Plus size={20} aria-hidden="true" />{tr("Add task")}</button></PageHead>
       <div className="px-4 lg:px-6"><Problem>{problem && tr(problem)}</Problem></div>
+      <div className="mx-4 mt-3 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-line bg-paper px-4 py-3 shadow-xs lg:mx-6">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <CheckCircle size={21} weight="duotone" className="shrink-0 text-ok" aria-hidden="true" />
+          <span className="whitespace-nowrap text-sm font-medium">{tr("Done")} <strong className="ml-1 tabular-nums">{completed} / {data.length}</strong></span>
+          <progress aria-label={tr("Done")} max={data.length || 1} value={completed} className="h-2 min-w-0 flex-1 overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-cloth-deep [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-ok [&::-moz-progress-bar]:bg-ok" />
+        </div>
+        <nav aria-label={tr("Tasks")} className="flex w-full gap-1 sm:w-auto xl:hidden">
+          {columns.map(({ stage, label, cards }) => (
+            <button key={stage} type="button" className="min-h-11 flex-1 rounded-lg bg-cloth px-1 text-xs font-medium hover:bg-thread-tint sm:px-3 sm:text-sm"
+              onClick={() => {
+                const column = document.getElementById("column-" + stage);
+                column?.focus({ preventScroll: true });
+                column?.scrollIntoView({ block: "nearest", inline: "start" });
+              }}>
+              {tr(label)} <span className="type-data block text-thread sm:inline">{cards.length}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
       <DragDropContext onDragEnd={drop}>
-        <div className="flex min-h-0 flex-1 snap-x gap-3 overflow-x-auto p-4 lg:px-6">
-          {Object.entries(taskStages).map(([stage, label]) => {
-            const cards = data.filter((t) => t.stage === stage);
+        <div className="flex min-h-0 flex-1 snap-x scroll-px-4 gap-3 lg:scroll-px-6 overflow-x-auto p-4 lg:px-6">
+          {columns.map(({ stage, label, cards }) => {
             const [Mark, tone] = marks[stage as keyof typeof marks];
             return (
-              <section key={stage} aria-label={tr(label)} className="relative flex w-[82vw] max-w-sm min-w-64 shrink-0 snap-start flex-col rounded-2xl bg-cloth sm:w-72 xl:w-auto xl:max-w-none xl:flex-1">
-                <h2 className="flex items-center gap-2 px-4 pt-3.5 pb-2.5 text-[1.0625rem] font-semibold"><Mark size={20} weight={stage === "todo" ? "bold" : "fill"} className={tone} aria-hidden="true" />{tr(label)}<span className="type-data font-medium text-ink-soft">{cards.length}</span></h2>
+              <section key={stage} id={"column-" + stage} tabIndex={-1} aria-label={tr(label)} className="relative flex w-[82vw] max-w-sm min-w-64 shrink-0 snap-start flex-col rounded-2xl border border-line bg-cloth/80 focus-visible:-outline-offset-2 sm:w-72 xl:w-auto xl:max-w-none xl:flex-1">
+                <h2 className="flex items-center gap-2 px-4 pt-3.5 pb-2.5 text-[1.0625rem] font-semibold"><Mark size={20} weight={stage === "todo" ? "bold" : "fill"} className={tone} aria-hidden="true" />{tr(label)}<span className="type-data ml-auto rounded-lg border border-line bg-paper px-2 text-sm font-medium text-ink-soft">{cards.length}</span></h2>
                 <Droppable droppableId={stage}>
                   {(p, s) => (
                     <ul ref={p.innerRef} {...p.droppableProps} className={`min-h-24 flex-1 overflow-y-auto px-2.5 transition-colors ${s.isDraggingOver ? "bg-thread-tint" : ""}`}>
                       {cards.map((t, i) => (
                         <Draggable key={t.id} draggableId={t.id} index={i}>
                           {(d, snap) => (
-                            <li ref={d.innerRef} {...d.draggableProps} {...d.dragHandleProps} onClick={() => router.push(`/tasks?t=${t.id}`, { transitionTypes: ["open-card"] })} onKeyDown={(e) => { if (e.key === "Enter") router.push(`/tasks?t=${t.id}`, { transitionTypes: ["open-card"] }); }} className={`mb-2 rounded-xl bg-paper p-3.5 ${snap.isDragging ? "shadow-xl" : "shadow-[0_0_0_1px_var(--color-line),0_1px_2px_rgb(18_22_31/0.05)] hover:shadow-[0_0_0_1px_#c3cad5,0_3px_8px_rgb(18_22_31/0.08)]"}`}>
-                              <CardBody task={t} open={t.id === openId}><p className="line-clamp-3 text-[1.0625rem] leading-snug font-medium">{t.title}</p>
-                              {t.customer && <p className="mt-1 truncate text-ink-soft">{t.customer}</p>}
-                              <p className="type-data mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-soft empty:hidden">
+                            <li ref={d.innerRef} {...d.draggableProps} {...d.dragHandleProps} onClick={() => router.push(`/tasks?t=${t.id}`, { transitionTypes: ["open-card"] })} onKeyDown={(e) => { if (e.key === "Enter") router.push(`/tasks?t=${t.id}`, { transitionTypes: ["open-card"] }); }} className={`mb-3 rounded-xl bg-paper p-4 transition-shadow ${snap.isDragging ? "shadow-xl" : "shadow-[0_0_0_1px_var(--color-line),0_1px_2px_rgb(18_22_31/0.05)] hover:shadow-[0_0_0_1px_#c3cad5,0_3px_8px_rgb(18_22_31/0.08)]"}`}>
+                              <CardBody task={t} open={t.id === openId}><p className="line-clamp-3 text-base leading-snug font-semibold break-words">{t.title}</p>
+                              {t.customer && <p className="mt-1 truncate text-sm text-ink-soft">{t.customer}</p>}
+                              <p className="type-data mt-3 flex flex-wrap items-center gap-x-2 gap-y-2 border-t border-line pt-3 text-sm text-ink-soft empty:hidden">
                                 {t.priority === "high" && <span className="rounded-full bg-review-tint px-2 font-medium text-review">{tr("High priority")}</span>}
                                 {t.due_on && <span className={stage !== "done" && isLate(t.due_on) ? "rounded-full bg-block-tint px-2 font-medium text-block" : ""}>{tr(stage !== "done" && isLate(t.due_on) ? "Late, {day}" : "Due {day}", { day: dueDay(t.due_on) })}</span>}
                                 {t.files.some((f) => f.mime.startsWith("audio/")) && <Microphone size={18} role="img" aria-label={tr("Voice message")} />}
@@ -96,7 +118,7 @@ export function Board() {
                       <input autoFocus name="title" aria-label={tr("Title")} placeholder={tr("What needs doing?")} maxLength={200} className={field} />
                       <div className="flex gap-2"><button className={primary}>{tr("Add")}</button><button type="button" onClick={() => setAdding("")} className={quiet}>{tr("Close")}</button></div>
                     </form>
-                  ) : <button type="button" onClick={() => setAdding(stage)} className="flex min-h-11 w-full items-center gap-2 px-2 font-medium text-ink-soft hover:text-ink"><Plus size={18} aria-hidden="true" />{tr("Add task")}<span className="sr-only">: {tr(label)}</span></button>}
+                  ) : <button type="button" onClick={() => setAdding(stage)} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-ink-soft/40 px-2 font-medium text-ink-soft hover:border-thread hover:bg-thread-tint hover:text-thread"><Plus size={18} aria-hidden="true" />{tr("Add task")}<span className="sr-only">: {tr(label)}</span></button>}
                 </div>
               </section>
             );
