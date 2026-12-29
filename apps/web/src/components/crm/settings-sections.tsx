@@ -57,7 +57,7 @@ export function SettingsSections() {
   return (
     <>
       <PageHead title={t("Settings")} />
-      <div className="mx-auto grid max-w-6xl items-start gap-8 p-4 lg:grid-cols-[17rem_minmax(0,1fr)] lg:p-6">
+      <div className="grid max-w-6xl items-start gap-8 p-4 lg:grid-cols-[17rem_minmax(0,1fr)] lg:p-6">
         <nav aria-label={t("Settings")} className={`space-y-5 lg:sticky lg:top-6 ${picked ? "max-lg:hidden" : ""}`}>
           {boss && <div className="lg:hidden"><ViewSwitcher /></div>}
           {groups.map(([title, sections], i) => <div key={title}>

@@ -6,9 +6,10 @@ import { useState } from "react";
 import { DownloadSimple, Plus } from "@phosphor-icons/react";
 import { api, dayOf, dueDay, fullDay, isLate, taskStages, useApi, useMe, type Customer } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
-import { Dialog, Field, field, PageHead, primary, Problem, quiet, Saver, Tabs } from "../crm/parts";
+import { Dialog, Field, field, PageHead, primary, Problem, quiet, Saver, SearchField, Tabs } from "../crm/parts";
 import { toast } from "../crm/toast";
-import { act, card, Empty, inDays, Pill, Ready } from "./bits";
+import { act, card, Empty, Figures, inDays, Pill, Ready } from "./bits";
+import { ask } from "../crm/confirm";
 
 type Machine = { id: string; serial: string; model: string; customer_id: string | null; quote_id: string | null; installed_on: string | null; warranty_until: string | null; service_months: number | null; next_service_on: string | null; customer: string | null; company: string | null; city: string | null; open: number };
 type Full = Machine & { link: string; history: { id: string; title: string; stage: string; created_at: string; done_at: string | null; from_qr: boolean; assignee: string | null }[] };
@@ -28,17 +29,29 @@ export function Machines() {
   const back = () => router.replace("/machines", { scroll: false });
   return (
     <>
-      <PageHead title={t("Machines")}><div className="flex gap-2">{me?.role === "admin" && <button type="button" className={quiet} onClick={() => setImporting(true)}>{t("Bring in from Excel")}</button>}<button type="button" className={primary} onClick={() => setAdding(true)}><Plus size={20} weight="bold" aria-hidden="true" />{t("Add machine")}</button></div></PageHead>
-      <div className="mx-auto max-w-5xl space-y-4 p-4 lg:p-6">
-        <input type="search" aria-label={t("Search")} placeholder={t("Serial number, model or customer")} value={q} onChange={(e) => setQ(e.target.value)} className={field} />
+      <PageHead title={t("Machines")}>
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchField value={q} onChange={setQ} label={t("Search")} placeholder={t("Serial, model or customer")} />
+          {me?.role === "admin" && <button type="button" className={quiet} onClick={() => setImporting(true)}>{t("Bring in from Excel")}</button>}
+          <button type="button" className={primary} onClick={() => setAdding(true)}><Plus size={20} weight="bold" aria-hidden="true" />{t("Add machine")}</button>
+        </div>
+      </PageHead>
+      <div className="max-w-[88rem] space-y-5 p-4 lg:p-6">
         <Ready from={list}>{(all) => {
           const groups: Record<string, Machine[]> = { all, due: all.filter(dueSoon), open: all.filter((m) => m.open) }, rows = groups[show];
+          const overdue = all.filter((m) => !!m.next_service_on && isLate(m.next_service_on)).length;
           return <>
+            <Figures items={[
+              [t("Machines"), String(all.length)],
+              [t("Service due"), String(groups.due.length)],
+              [t("Overdue"), String(overdue), overdue > 0],
+              [t("Open requests"), String(groups.open.length), groups.open.length > 0],
+            ]} />
             <div className="overflow-x-auto"><Tabs value={show} onChange={setShow} options={[["all", t("All"), all.length], ["due", t("Service due"), groups.due.length], ["open", t("Open requests"), groups.open.length]]} /></div>
             <div className={`${card} overflow-hidden`}>{rows.length ? <ul className="divide-y divide-line">{rows.map((m) => (
-              <li key={m.id}><Link href={`/machines?m=${m.id}`} scroll={false} className="flex min-h-18 items-center gap-4 px-4 py-3 hover:bg-cloth sm:px-5">
-                <span className="min-w-0 flex-1"><strong className="block truncate font-semibold">{m.model}, {m.serial}</strong><span className="block truncate text-ink-soft">{[m.customer, m.company, m.city].filter(Boolean).join(", ") || t("No customer yet")}</span></span>
-                <span className="flex flex-col items-end gap-1">{m.open > 0 && <Pill tone="wait">{t("{n} open", { n: m.open })}</Pill>}{m.next_service_on && <span className={`type-data ${isLate(m.next_service_on) ? "font-semibold text-block" : "text-ink-soft"}`}>{t("Service {day}", { day: dueDay(m.next_service_on) })}</span>}</span>
+              <li key={m.id}><Link href={`/machines?m=${m.id}`} scroll={false} className="flex min-h-18 items-center gap-4 px-4 py-3 transition-colors duration-150 hover:bg-cloth/70 active:bg-cloth sm:px-5">
+                <span className="min-w-0 flex-1"><strong className="flex gap-x-2 font-semibold text-ink max-sm:flex-col"><span className="truncate">{m.model}</span><span className="type-data shrink-0">{m.serial}</span></strong><span className="block truncate text-[0.9375rem] text-ink-soft">{[m.customer, m.company, m.city].filter(Boolean).join(", ") || t("No customer yet")}</span></span>
+                <span className="flex flex-col items-end gap-1">{m.open > 0 && <Pill tone="wait">{t("{n} open", { n: m.open })}</Pill>}{m.next_service_on && <span className={`type-data text-sm ${isLate(m.next_service_on) ? "font-semibold text-block" : "text-ink-soft"}`}>{t("Service {day}", { day: dueDay(m.next_service_on) })}</span>}</span>
               </Link></li>))}</ul> : <Empty>{t(q || all.length ? "Nothing here." : "Add a machine, then stick its QR code on it. Your customer scans it to ask for service.")}</Empty>}</div>
           </>;
         }}</Ready>
@@ -99,9 +112,9 @@ function MachineDialog({ id, changed, onClose }: { id: string; changed: () => vo
         <div className="flex flex-wrap gap-2">
           <button type="button" className={primary} onClick={() => act(() => api(`machines/${id}/serviced`, "POST").then(refresh), "Service recorded", t)}>{t("Serviced today")}</button>
           <button type="button" className={quiet} onClick={() => setEditing(true)}>{t("Edit")}</button>
-          {me?.role === "admin" && <button type="button" className={`${quiet} text-block`} onClick={() => { if (window.confirm(t("Remove this machine? Its QR code stops working."))) api(`machines/${id}`, "PATCH", { active: false }).then(() => { changed(); onClose(); }, (e) => toast(t(e.message))); }}>{t("Remove")}</button>}
+          {me?.role === "admin" && <button type="button" className={`${quiet} text-block`} onClick={async () => { if (await ask(t("Remove this machine? Its QR code stops working."), t("Remove"))) api(`machines/${id}`, "PATCH", { active: false }).then(() => { changed(); onClose(); }, (e) => toast(t(e.message))); }}>{t("Remove")}</button>}
         </div>
-        <section><h3 className="font-semibold">{t("Service history")}</h3>{m.history.length ? <ul className="mt-2 divide-y divide-line">{m.history.map((h) => <li key={h.id}><Link href={`/tasks?t=${h.id}`} transitionTypes={["nav-forward"]} className="flex justify-between gap-3 py-2.5 hover:underline"><span className="min-w-0"><span className="block truncate font-medium">{h.title}</span><span className="text-ink-soft">{[t(taskStages[h.stage]), h.assignee, h.from_qr && t("from the QR code")].filter(Boolean).join(", ")}</span></span><span className="type-data shrink-0 text-ink-soft">{dayOf(h.done_at ?? h.created_at)}</span></Link></li>)}</ul> : <p className="mt-2 text-ink-soft">{t("No service yet.")}</p>}</section>
+        <section><h3 className="font-semibold">{t("Service history")}</h3>{m.history.length ? <ul className="mt-2 divide-y divide-line">{m.history.map((h) => <li key={h.id}><Link href={`/tasks?t=${h.id}`} transitionTypes={["nav-forward"]} className="flex justify-between gap-3 py-2.5 -mx-2 rounded-label px-2 transition-colors hover:bg-cloth"><span className="min-w-0"><span className="block truncate font-medium">{h.title}</span><span className="text-ink-soft">{[t(taskStages[h.stage]), h.assignee, h.from_qr && t("from the QR code")].filter(Boolean).join(", ")}</span></span><span className="type-data shrink-0 text-ink-soft">{dayOf(h.done_at ?? h.created_at)}</span></Link></li>)}</ul> : <p className="mt-2 text-ink-soft">{t("No service yet.")}</p>}</section>
       </div>}</Ready>
     </Dialog>
   );

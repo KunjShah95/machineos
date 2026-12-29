@@ -61,7 +61,7 @@ export function Inbox() {
         <div className="space-y-3 p-4 pb-3">
           <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold tracking-tight">{t("Chats")}</h1><Link href="/inbox?new=1" aria-label={t("New chat")} title={t("New chat")} className="grid size-11 place-items-center rounded-full text-thread hover:bg-thread-tint"><NotePencil size={24} /></Link></div>
           <input type="search" aria-label={t("Search chats")} placeholder={t("Search chats")} value={q} onChange={(e) => setQ(e.target.value)} className={`${field} rounded-full! px-4!`} />
-          <div className="flex gap-1.5 overflow-x-auto">{filters.filter(([k]) => !office || k === "team" || k === "unread").map(([k, label]) => <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} className="min-h-9 shrink-0 rounded-full bg-cloth px-3 font-medium text-ink-soft hover:text-ink aria-pressed:bg-thread-tint aria-pressed:text-thread-deep">{t(label)}</button>)}</div>
+          <div className="no-bar flex gap-1.5 overflow-x-auto">{filters.filter(([k]) => !office || k === "team" || k === "unread").map(([k, label]) => <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} className="min-h-11 shrink-0 rounded-full bg-cloth px-3.5 font-medium text-ink-soft hover:text-ink aria-pressed:bg-thread-tint aria-pressed:text-thread-deep">{t(label)}</button>)}</div>
         </div>
         <Problem>{error && t(error.message)}</Problem>
         {!ready ? !error && <Loading /> : (

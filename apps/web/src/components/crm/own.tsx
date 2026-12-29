@@ -8,6 +8,7 @@ import { series, stageKeys, type Extra, type Series } from "@/lib/features";
 import { useT } from "@/lib/i18n";
 import { Field, field, Loading, Problem, quiet, Saver, soft } from "./parts";
 import { toast } from "./toast";
+import { ask } from "./confirm";
 
 const title = "text-xl font-semibold";
 
@@ -111,7 +112,7 @@ export function SampleCard() {
   const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
   const on = sample.data?.on;
   const go = async () => {
-    if (on && !window.confirm(t("Remove the sample customers, their chats, all their tasks and the sample items?"))) return;
+    if (on && !(await ask(t("Remove the sample customers, their chats, all their tasks and the sample items?"), t("Remove")))) return;
     setState({ busy: true });
     try {
       const { kept } = await api<{ kept?: number }>("setup/sample", on ? "DELETE" : "POST");

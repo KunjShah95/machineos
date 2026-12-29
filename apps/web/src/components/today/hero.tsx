@@ -10,6 +10,7 @@ import { useT } from "@/lib/i18n";
 import { setKept } from "@/lib/keep";
 import { FindDialog } from "../business/factory";
 import { Bell } from "../crm/notices";
+import { field } from "../crm/parts";
 
 type Action = { label: string; icon: Icon; href: string; part?: Part };
 const actions: Record<string, Action> = {
@@ -37,27 +38,29 @@ export function Hero({ view, lines, done, left }: { view: Role; lines: string[];
     setKept("customers:q", String(new FormData(e.currentTarget).get("q"))); setKept("customers:stage", "");
     router.push("/customers", { transitionTypes: ["nav-forward"] });
   };
-  const button = "group flex w-20 flex-col items-center gap-2 text-center font-medium sm:w-24";
-  const face = "grid size-14 place-items-center rounded-2xl bg-white text-thread-deep transition-transform duration-150 group-hover:-translate-y-0.5 group-active:scale-95 sm:size-16";
+  const button = "group flex min-h-18 min-w-0 grow basis-[30%] flex-col items-center justify-center gap-1.5 rounded-label border border-line bg-paper px-2 py-2.5 text-center text-[0.95rem] leading-tight font-medium shadow-[0_1px_2px_rgb(18_22_31/0.04)] transition-[border-color,background-color,transform] duration-150 hover:border-thread hover:bg-thread-tint active:scale-[0.98] sm:min-h-12 sm:grow-0 sm:basis-auto sm:flex-row sm:gap-2.5 sm:px-4";
   return (
-    <header className="day-sheet px-4 pt-5 pb-6 text-white sm:rounded-3xl sm:px-7 sm:pt-6 sm:pb-7">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-white/85">{longDay()}</p>
-        <div className="flex items-center gap-1 [&_button:hover]:bg-white/15 [&_svg]:text-white">
-          {(view === "admin" || view === "sales" || view === "service") && <form role="search" onSubmit={find} className="relative hidden w-60 md:block"><MagnifyingGlass size={20} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2" /><input name="q" type="search" aria-label={t("Search customers")} placeholder={t("Search customers")} className="min-h-11 w-full rounded-full bg-white/15 pr-4 pl-11 text-white placeholder:text-white/80 focus:bg-white/25 focus:outline-2 focus:outline-white" /></form>}
-          <Bell /><Link href="/settings" aria-label={t("Settings")} transitionTypes={["nav-forward"]} className="grid size-11 place-items-center lg:hidden"><GearSix size={26} /></Link>
+    <header className="px-4 pt-4 sm:px-0 sm:pt-1">
+      <div className="flex items-start justify-between gap-4">
+        <p className="flex min-h-11 items-center text-ink-soft sm:min-h-0">{longDay()}</p>
+        <div className="flex shrink-0 items-center gap-1">
+          {(view === "admin" || view === "sales" || view === "service") && <form role="search" onSubmit={find} className="relative hidden w-60 md:block"><MagnifyingGlass size={20} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-soft" /><input name="q" type="search" aria-label={t("Search customers")} placeholder={t("Search customers")} className={`${field} pl-11!`} /></form>}
+          <Bell /><Link href="/settings" aria-label={t("Settings")} transitionTypes={["nav-forward"]} className="grid size-11 place-items-center rounded-label hover:bg-cloth lg:hidden"><GearSix size={26} /></Link>
         </div>
       </div>
-      <h1 className="mt-2 text-3xl leading-tight font-semibold tracking-tight sm:text-[2.5rem]">{t(greeting(), { name })}</h1>
-      <p className="mt-2 max-w-2xl text-lg text-white/95 sm:text-xl">{lines.length ? lines.join(" ") : left ? t(left === 1 ? "1 thing to do today." : "{n} things to do today.", { n: left }) : t("Everything is done. Nothing is waiting for you.")}</p>
-      <nav aria-label={t("Start something")} className="mt-6 -mx-1 flex gap-x-1 gap-y-4 overflow-x-auto px-1 pt-1 pb-1 sm:-ml-4 sm:gap-x-3">
+      <h1 className="text-3xl leading-tight font-semibold tracking-tight sm:-mt-4 sm:text-[2.25rem] md:max-w-[70%]">{t(greeting(), { name })}</h1>
+      <p className="mt-1.5 max-w-[65ch] text-lg text-ink-soft">{lines.length ? lines.join(" ") : left ? t(left === 1 ? "1 thing to do today." : "{n} things to do today.", { n: left }) : t("Everything is done. Nothing is waiting for you.")}</p>
+      <nav aria-label={t("Start something")} className="mt-5 flex flex-wrap gap-2">
         {mine[view].filter((k) => !actions[k].part || has(actions[k].part!)).map((k) => {
-          const { label, icon: Icon, href } = actions[k], inside = <><span className={face}><Icon size={28} aria-hidden="true" /></span>{t(label)}</>;
-          return href ? <Link key={k} href={href} transitionTypes={["nav-forward"]} className={`${button} shrink-0`}>{inside}</Link> : <button key={k} type="button" onClick={() => setScanning(true)} className={`${button} shrink-0`}>{inside}</button>;
+          const { label, icon: Icon, href } = actions[k], inside = <><Icon size={22} className="shrink-0 text-thread" aria-hidden="true" />{t(label)}</>;
+          return href ? <Link key={k} href={href} transitionTypes={["nav-forward"]} className={button}>{inside}</Link> : <button key={k} type="button" onClick={() => setScanning(true)} className={button}>{inside}</button>;
         })}
       </nav>
-      {all > 0 && <div className="mt-6"><div role="img" aria-label={t("{done} done today, {left} to go", { done, left })} className="relative"><span className="day-seam block text-white/35" /><span className="day-seam absolute inset-y-0 left-0 block transition-[width] duration-700" style={{ width: `${share * 100}%` }} /></div><p aria-hidden="true" className="mt-2 text-white/85">{t("{done} done today, {left} to go", { done, left })}</p></div>}
-      {scanning && <div className="text-ink"><FindDialog onClose={() => setScanning(false)} /></div>}
+      {all > 0 && <div className="mt-5 flex items-center gap-4">
+        <div role="img" aria-label={t("{done} done today, {left} to go", { done, left })} className="relative flex-1"><span className="day-seam block text-[#c3cad5]" /><span className={`day-seam absolute inset-0 block transition-[clip-path] duration-700 ease-feed ${left ? "text-thread" : "text-ok"}`} style={{ clipPath: `inset(0 ${(1 - share) * 100}% 0 0)` }} /></div>
+        <p aria-hidden="true" className="type-data shrink-0 text-ink-soft">{t("{done} done today, {left} to go", { done, left })}</p>
+      </div>}
+      {scanning && <FindDialog onClose={() => setScanning(false)} />}
     </header>
   );
 }

@@ -5,8 +5,9 @@ import { CaretLeft, CaretRight, Checks, PencilSimple, Plus } from "@phosphor-ico
 import { act, card, Empty, Figures, Ready, today } from "@/components/business/bits";
 import { api, dueDay, useApi, useMe, weekday } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
-import { Avatar, Dialog, Field, field, Loading, PageHead, quiet, round, Saver, soft } from "./parts";
+import { Avatar, Dialog, Field, field, Loading, PageHead, quiet, round, Saver, soft, Tabs } from "./parts";
 import { toast } from "./toast";
+import { ask } from "./confirm";
 
 type Mark = "present" | "half" | "leave" | "absent";
 type Row = { id: string; name: string; work: string; login: boolean; mark: Mark | null; overtime: number };
@@ -29,8 +30,8 @@ export function Attendance() {
   return (
     <>
       <PageHead title={t("Attendance")}>{boss && <button type="button" className={soft} onClick={() => setEditing("new")}><Plus size={18} weight="bold" aria-hidden="true" />{t("Add worker")}</button>}</PageHead>
-      <div className="mx-auto max-w-5xl space-y-5 p-4 lg:p-6">
-        {boss && <div className="flex gap-2">{([["day", "Mark a day"], ["month", "Month total"]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={`${quiet} aria-pressed:border-thread aria-pressed:bg-thread-tint aria-pressed:text-thread-deep`}>{t(l)}</button>)}</div>}
+      <div className="max-w-5xl space-y-5 p-4 lg:p-6">
+        {boss && <Tabs value={tab} onChange={(k) => setTab(k as "day" | "month")} options={[["day", t("Mark a day")], ["month", t("Month total")]]} />}
         {!live ? <Loading /> : boss && tab === "day" ? <Day day={day} setDay={setDay} sheet={sheet} edit={setEditing} /> : <Month />}
       </div>
       {editing && <Dialog title={t(editing === "new" ? "Add worker" : "Change details")} onClose={() => setEditing(null)}><Person row={editing === "new" ? null : editing} done={() => { setEditing(null); sheet.mutate(); }} /></Dialog>}
@@ -108,7 +109,7 @@ function Person({ row, done }: { row: Row | null; done: () => void }) {
         {row?.login ? <p className="text-ink-soft">{t("{name} has a login. Change the name in Team.", { name: row.name })}</p> : <Field label={t("Name")}><input name="name" required maxLength={120} defaultValue={row?.name} className={field} /></Field>}
         <Field label={t("Work, for example fitter or helper")}><input name="work" maxLength={80} defaultValue={row?.work} className={field} /></Field>
       </Saver>
-      {row && !row.login && <button type="button" className={`${quiet} mt-4 w-full`} onClick={() => act(async () => { await send({ name: row.name, work: row.work }, false); done(); }, "Worker removed. Old attendance is kept.", t)}>{t("Remove from the list")}</button>}
+      {row && !row.login && <button type="button" className={`${quiet} mt-4 w-full`} onClick={async () => await ask(t("Remove {name} from the list? Old attendance is kept.", { name: row.name }), t("Remove")) && act(async () => { await send({ name: row.name, work: row.work }, false); done(); }, "Worker removed. Old attendance is kept.", t)}>{t("Remove from the list")}</button>}
     </>
   );
 }

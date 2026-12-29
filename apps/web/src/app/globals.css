@@ -139,9 +139,18 @@ input[type="range"] { accent-color: var(--color-thread); }
   scrollbar-color: #c3cad5 transparent;
 }
 .crm * { scrollbar-width: thin; }
-/* Today opens with the day itself: cobalt cloth, and a seam that fills as work gets done. */
-.day-sheet { background: radial-gradient(90% 140% at 100% 0%, #3d63f5, transparent 60%), linear-gradient(160deg, var(--color-thread), var(--color-thread-deep)); }
+.crm :is(a, button, select, summary, label) { touch-action: manipulation; }
+/* Tabs and filters scroll sideways on a phone. The cut-off label says so, a scrollbar only adds noise. */
+.crm .no-bar { scrollbar-width: none; }
+.crm .no-bar::-webkit-scrollbar { display: none; }
+/* The day as a seam: it fills with thread as work gets done. */
 .day-seam { height: 3px; border-radius: 3px; background: repeating-linear-gradient(to right, currentColor 0 12px, transparent 12px 19px); }
+/* Subtle architectural dot grid for the CRM canvas — crisp, quiet, zero neon. */
+.cloth-grid {
+  background-color: #fbfcfd;
+  background-image: radial-gradient(rgb(18 22 31 / 0.055) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
 /* Orders travel left to right, so each station points at the next. */
 .station { clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%, 14px 50%); }
 .station:first-child { clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%); }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, ViewTransition, type ReactNode } from "react";
-import { FileText, Microphone, PaperPlaneRight, Stop, Trash, X } from "@phosphor-icons/react";
+import { FileText, MagnifyingGlass, Microphone, PaperPlaneRight, Stop, Trash, X } from "@phosphor-icons/react";
 import { customerStages, useMe, type FileRef } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
 import type { SaveState } from "@/lib/keep";
@@ -34,12 +34,25 @@ export function StagePill({ stage }: { stage: string | null }) {
   if (!stage) return null;
   return <span className={`inline-block rounded-full px-2.5 py-0.5 font-medium whitespace-nowrap ${stageTints[stage]}`}>{name(stage)}</span>;
 }
-export function Tabs({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: [key: string, label: string, count: number][] }) {
+export function Tabs({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: [key: string, label: string, count?: number][] }) {
   return (
-    <div className="inline-flex rounded-label bg-cloth p-1">
+    <div className="no-bar inline-flex max-w-full overflow-x-auto rounded-label border border-line/70 bg-cloth p-1 align-top">
       {options.map(([key, label, count]) => (
-        <button key={key} type="button" aria-pressed={key === value} onClick={() => onChange(key)} className="min-h-10 rounded-[7px] px-3.5 font-medium text-ink-soft hover:text-ink aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-sm">{label} <span className="type-data ml-0.5 text-ink-soft">{count}</span></button>
+        <button key={key} type="button" aria-pressed={key === value} onClick={() => onChange(key)} className="min-h-10 shrink-0 rounded-[7px] px-3.5 focus-visible:-outline-offset-2 text-[0.95rem] font-medium whitespace-nowrap text-ink-soft transition-[background-color,color,box-shadow] duration-150 hover:text-ink aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-[0_1px_2px_rgb(18_22_31/0.08)]">
+          {label}{count !== undefined && <span className="type-data ml-1.5 text-sm text-ink-soft">{count}</span>}
+        </button>
       ))}
+    </div>
+  );
+}
+
+export function SearchField({ value, onChange, label, placeholder = label, className = "sm:w-64" }: { value: string; onChange: (v: string) => void; label: string; placeholder?: string; className?: string }) {
+  const t = useT();
+  return (
+    <div className={`relative w-full ${className}`}>
+      <MagnifyingGlass size={18} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-soft" />
+      <input type="search" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} placeholder={placeholder} className={`${field} min-h-11! py-2! pr-10! pl-10! [&::-webkit-search-cancel-button]:hidden`} />
+      {value && <button type="button" aria-label={t("Clear search")} onClick={() => onChange("")} className="absolute top-1/2 right-1 grid size-9 -translate-y-1/2 place-items-center rounded-[7px] text-ink-soft hover:bg-cloth hover:text-ink"><X size={16} aria-hidden="true" /></button>}
     </div>
   );
 }
@@ -56,10 +69,11 @@ export function SaveNote({ save }: { save: { state: SaveState; flush: () => void
   return <p role="status" className="text-ink-soft">{t(save.state === "saving" ? "Saving" : save.state === "saved" ? "Saved" : "Changes save by themselves")}</p>;
 }
 export function PageHead({ title, children }: { title: string; children?: ReactNode }) {
-  return <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3 lg:px-6"><h1 className="text-2xl font-semibold tracking-tight">{title}</h1>{children}</header>;
+  return <header className="sticky top-0 z-20 flex min-h-17 flex-wrap items-center justify-between gap-3 border-b border-line bg-paper/90 px-4 py-3 backdrop-blur-md lg:px-6"><h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>{children}</header>;
 }
 export function Loading() {
-  return <div role="status" aria-label="Loading" className="space-y-3 p-5 lg:p-8">{[80, 65, 72].map((w) => <div key={w} className="h-12 animate-pulse rounded-label bg-cloth-deep" style={{ width: `${w}%` }} />)}</div>;
+  const bone = "animate-pulse rounded-label bg-cloth-deep";
+  return <div role="status" aria-label="Loading" className="divide-y divide-line p-4 lg:p-6">{[46, 34, 52, 40].map((w) => <div key={w} className="flex items-center justify-between gap-6 py-4"><div className="min-w-0 flex-1 space-y-2"><div className={`${bone} h-5`} style={{ width: `${w}%` }} /><div className={`${bone} h-4`} style={{ width: `${w * 0.6}%` }} /></div><div className={`${bone} h-6 w-20`} /></div>)}</div>;
 }
 
 /** With `morph`, the dialog grows out of the element that shares that transition name. */
@@ -82,7 +96,7 @@ export function Dialog({ title, onClose, morph, children }: { title: string; onC
       {children}
     </div>;
   return (
-    <dialog ref={ref} onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); onClose(); }} aria-label={title} className="m-auto max-h-[92dvh] w-[min(40rem,94vw)] overflow-y-auto rounded-2xl bg-paper text-ink shadow-2xl backdrop:bg-ink/35">
+    <dialog ref={ref} onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); onClose(); }} aria-label={title} className="m-auto max-h-[92dvh] w-[min(40rem,94vw)] overflow-y-auto overscroll-contain rounded-2xl bg-paper text-ink shadow-2xl backdrop:bg-ink/35">
       {morph ? <ViewTransition name={morph} share="morph" default="none">{panel}</ViewTransition> : panel}
     </dialog>
   );

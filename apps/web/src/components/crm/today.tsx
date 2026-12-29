@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { CheckCircle, SlidersHorizontal } from "@phosphor-icons/react";
+import { CheckCircle, Circle, SlidersHorizontal } from "@phosphor-icons/react";
 import { useApi, useHas, useMe, useOverview, useView, type Overview, type Role } from "@/lib/crm";
 import { useT, type T } from "@/lib/i18n";
 import { rupees } from "@/lib/money";
@@ -17,7 +17,7 @@ import { Dialog, Loading, primary, Problem } from "./parts";
 /** Everyone starts on the same page: the day in a sentence, what to do next, then the parts that belong to their work. */
 export function Today() {
   const { view } = useView();
-  return view ? <Day key={view} view={view} /> : <Loading />;
+  return view ? <Day key={view} view={view} /> : <DayLoading />;
 }
 
 /** The day in up to three short sentences. The most pressing first. */
@@ -34,6 +34,21 @@ function story(t: T, view: Role, data: Overview, now: Now) {
   ].filter((x): x is string => !!x).slice(0, 3);
 }
 
+/** The shape of the page while it loads, so nothing jumps when the day arrives. */
+function DayLoading() {
+  const bone = "animate-pulse rounded-label bg-cloth-deep", sheet = "rounded-2xl border border-line bg-paper p-5";
+  return (
+    <div role="status" aria-label="Loading" className="mx-auto max-w-7xl space-y-5 p-4 sm:p-5 lg:p-6">
+      <div className="space-y-3"><div className={`${bone} h-5 w-40`} /><div className={`${bone} h-10 w-72 max-w-full`} /><div className={`${bone} h-6 w-[28rem] max-w-full`} /></div>
+      <div className="flex flex-wrap gap-2">{[32, 34, 24, 32, 32].map((w, i) => <div key={i} className={`${bone} h-12`} style={{ width: `${w / 4}rem` }} />)}</div>
+      <div className="grid items-start gap-5 xl:grid-cols-[1.7fr_1fr]">
+        <div className={`${sheet} space-y-5`}><div className={`${bone} h-7 w-36`} />{[60, 72, 54, 66].map((w) => <div key={w} className="flex items-center gap-3.5"><div className={`${bone} size-11 shrink-0`} /><div className={`${bone} h-6`} style={{ width: `${w}%` }} /></div>)}</div>
+        <div className={`${sheet} space-y-5`}><div className={`${bone} h-7 w-36`} /><div className={`${bone} h-11 w-28`} /><div className={`${bone} h-32`} /></div>
+      </div>
+    </div>
+  );
+}
+
 type Block = { key: string; label: string; side?: boolean; show: ReactNode };
 function Day({ view }: { view: Role }) {
   const t = useT();
@@ -41,7 +56,7 @@ function Day({ view }: { view: Role }) {
   const [off, setOff] = useStored<string[]>(`today-off:${view}`, []);
   const [choosing, setChoosing] = useState(false);
   const error = overview.error ?? today.error, data = overview.data, now = today.data;
-  if (!data || !now) return error ? <div className="p-8"><Problem>{t(error.message)}</Problem></div> : <Loading />;
+  if (!data || !now) return error ? <div className="p-8"><Problem>{t(error.message)}</Problem></div> : <DayLoading />;
   const refresh = () => { overview.mutate(); today.mutate(); };
   const service = view === "service", started = now.orders?.stages.length || now.money?.owed.n || now.money?.days.some((d) => d.amount) || now.sales?.open.n;
   const blocks: Block[] = [
@@ -50,7 +65,7 @@ function Day({ view }: { view: Role }) {
     ...(now.money ? [{ key: "money", label: "Money received", side: true, show: <MoneyPanel m={now.money} /> }] : []),
     ...(now.sales ? [{ key: "sales", label: "Sold this month", side: true, show: <SalesPanel s={now.sales} /> }] : []),
     ...(now.machines && (service || now.machines.length) ? [{ key: "machines", label: "Service coming up", side: true, show: <MachinesPanel list={now.machines} /> }] : []),
-    ...(data.workload.length > 1 ? [{ key: "team", label: "Your team", show: <TeamPanel people={data.workload} /> }] : []),
+    ...(data.workload.length > 1 ? [{ key: "team", label: "Your team", side: true, show: <TeamPanel people={data.workload} /> }] : []),
     ...(data.later.length ? [{ key: "later", label: "Coming up", side: !service, show: <ComingPanel tasks={data.later} /> }] : []),
   ];
   const on = blocks.filter((b) => !off.includes(b.key)), main = on.filter((b) => !b.side), right = on.filter((b) => b.side);
@@ -61,8 +76,9 @@ function Day({ view }: { view: Role }) {
       <Hero view={view} lines={story(t, view, data, now)} done={now.done} left={todo} />
       <div className={`grid items-start gap-5 px-4 sm:px-0 ${right.length ? "xl:grid-cols-[1.7fr_1fr]" : ""}`}>
         <div className="grid min-w-0 gap-5">
-          {view === "admin" && <Ready data={data} />}
+          {view === "admin" && !todo && <Ready data={data} />}
           {!calm && <Todo data={data} todo={now.todo} refresh={refresh} tasks={!service} />}
+          {view === "admin" && todo > 0 && <Ready data={data} />}
           {service && <Jobs data={data} refresh={refresh} />}
           {main.map((b) => <div key={b.key} className="min-w-0">{b.show}</div>)}
         </div>
@@ -89,10 +105,11 @@ function Ready({ data }: { data: Overview }) {
   const next = steps.find((s) => !s.done), done = steps.filter((s) => s.done).length;
   if (!next || hidden) return null;
   return (
-    <section className="rounded-3xl bg-thread-tint p-5">
-      <div className="flex items-start justify-between gap-4"><div><p className="font-medium text-thread-deep">{t("Getting ready: {done} of {all} done", { done, all: steps.length })}</p><h2 className="mt-1 text-xl font-semibold">{t(next.title)}</h2><p>{t(next.text)}</p></div><button type="button" onClick={() => setHidden(1)} className="min-h-11 shrink-0 px-2 font-medium text-thread-deep hover:underline">{t("Hide this")}</button></div>
-      <div className="mt-4 flex flex-wrap items-center gap-3"><Link href={next.href} transitionTypes={["nav-forward"]} className={primary}>{t(next.title)}</Link>{!data.customers && <Link href="/settings?s=sample" transitionTypes={["nav-forward"]} className="flex min-h-11 items-center font-medium text-thread-deep underline">{t("Try it with sample data first")}</Link>}</div>
-      <ol className="mt-4 flex flex-wrap gap-x-4 gap-y-1">{steps.map((s) => <li key={s.title} className={`flex items-center gap-1.5 ${s.done ? "text-ok" : "text-ink-soft"}`}><CheckCircle size={20} weight={s.done ? "fill" : "regular"} aria-hidden="true" />{t(s.title)}{s.done && <span className="sr-only"> ({t("Done")})</span>}</li>)}</ol>
+    <section className="rounded-2xl border border-thread/20 bg-thread-tint p-5">
+      <div className="flex min-h-8 items-center justify-between gap-4"><p className="font-medium text-thread-deep">{t("Getting ready: {done} of {all} done", { done, all: steps.length })}</p><button type="button" onClick={() => setHidden(1)} className="-my-2 -mr-2 min-h-11 shrink-0 rounded-label px-2 font-medium text-thread-deep hover:underline">{t("Hide this")}</button></div>
+      <div className="mt-1 flex flex-wrap items-end justify-between gap-x-6 gap-y-4"><div><h2 className="text-xl font-semibold tracking-tight">{t(next.title)}</h2><p>{t(next.text)}</p></div><Link href={next.href} transitionTypes={["nav-forward"]} aria-label={`${t("Open")}: ${t(next.title)}`} className={primary}>{t("Open")}</Link></div>
+      {!data.customers && <Link href="/settings?s=sample" transitionTypes={["nav-forward"]} className="mt-2 inline-flex min-h-11 items-center font-medium text-thread-deep underline">{t("Try it with sample data first")}</Link>}
+      <ol className="mt-4 flex flex-wrap gap-x-4 gap-y-1 border-t border-thread/15 pt-3 text-[0.95rem]">{steps.map((s) => { const Mark = s.done ? CheckCircle : Circle; return <li key={s.title} className={`flex items-center gap-1.5 ${s.done ? "text-ok" : s === next ? "font-medium" : "text-ink-soft"}`}><Mark size={18} weight={s.done ? "fill" : "regular"} aria-hidden="true" />{t(s.title)}{s.done && <span className="sr-only"> ({t("Done")})</span>}</li>; })}</ol>
     </section>
   );
 }
@@ -106,5 +123,5 @@ function Reach() {
   if (!on) return null;
   if (!data) return error ? <Problem>{t(error.message)}</Problem> : <Loading />;
   const rows = [["Quoted, no order yet", "Ask if they have a question about the price.", data.groups.quoted.length], ["Quiet for 60 days", "Share something new with them.", data.groups.quiet.length], ["Source not known", "Fill it in, to see what works.", data.groups.unknown.length]] as const;
-  return <Panel title="People to contact" href="/marketing" more="Lists"><ul className="divide-y divide-line">{rows.map(([label, text, n]) => <li key={label}><Link href="/marketing" transitionTypes={["nav-forward"]} className="flex min-h-18 items-center gap-4 py-2 hover:underline"><span className="w-14 shrink-0 text-center text-3xl font-semibold">{n}</span><span><strong className="block font-semibold">{t(label)}</strong><span className="text-ink-soft">{t(text)}</span></span></Link></li>)}</ul><p className="flex justify-between gap-3 border-t border-line pt-3"><span>{t("Marketing spend")}</span><strong className="font-semibold">{rupees(data.sources.reduce((n, s) => n + s.spent, 0))}</strong></p></Panel>;
+  return <Panel title="People to contact" href="/marketing" more="Lists"><ul className="divide-y divide-line">{rows.map(([label, text, n]) => <li key={label}><Link href="/marketing" transitionTypes={["nav-forward"]} className="flex min-h-18 items-center gap-4 py-2 -mx-2 rounded-label px-2 transition-colors hover:bg-cloth"><span className="w-14 shrink-0 text-center text-3xl font-semibold">{n}</span><span><strong className="block font-semibold">{t(label)}</strong><span className="text-ink-soft">{t(text)}</span></span></Link></li>)}</ul><p className="flex justify-between gap-3 border-t border-line pt-3"><span>{t("Marketing spend")}</span><strong className="font-semibold">{rupees(data.sources.reduce((n, s) => n + s.spent, 0))}</strong></p></Panel>;
 }

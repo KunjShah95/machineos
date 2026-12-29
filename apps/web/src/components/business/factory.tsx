@@ -13,6 +13,7 @@ import { act, card, Empty, Pill, Ready, type Product } from "./bits";
 import { LoadPage, type LoadRow } from "./load";
 import { Scanner } from "./scan";
 import { Steps, type Doing } from "./steps";
+import { ask } from "../crm/confirm";
 
 type Job = { id: string; number: string; order_id: string | null; name: string; about: string; qty: number; unit: string; serial: string; due_on: string | null; problem: string; done_at: string | null; created_at: string; machine_id: string | null; order_number: string | null; customer: string | null; steps: Step[] };
 type Full = Job & { log: { position: number; started_at: string | null; finished_at: string | null; note: string; by: string }[] };
@@ -48,14 +49,14 @@ function Floor() {
         const groups: Record<string, Job[]> = { open: all.filter((j) => !j.done_at), problem: all.filter((j) => j.problem), done: all.filter((j) => j.done_at) };
         const at = Map.groupBy(groups.open, nowAt), names = [...new Set(groups.open.flatMap((j) => j.steps.map((s) => s.name)))].filter((n) => at.has(n));
         const picked = tab === "open" && at.has(step) ? step : "", rows = (groups[tab] ?? []).filter((j) => !picked || nowAt(j) === picked);
-        return <div className="mx-auto max-w-5xl space-y-4 p-4 lg:p-6">
+        return <div className="max-w-5xl space-y-4 p-4 lg:p-6">
           <div className="overflow-x-auto"><Tabs value={tab} onChange={setTab} options={[["open", t("On the floor"), groups.open.length], ["problem", t("Problems"), groups.problem.length], ["done", t("Finished"), groups.done.length], ["loads", t("Loading and sent"), loads.data?.filter((l) => !l.sent_at).length ?? 0]]} /></div>
           {tab === "loads" ? <Ready from={loads}>{(list) => <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-line">{list.map((l) => (
             <li key={l.id}><Link href={`/factory?d=${l.id}`} transitionTypes={["nav-forward"]} className="flex min-h-18 items-center gap-4 px-4 py-3 hover:bg-cloth sm:px-5"><Truck size={26} className="shrink-0 text-thread" aria-hidden="true" />
               <span className="min-w-0 flex-1"><strong className="block truncate font-semibold">{l.customer}</strong><span className="block truncate text-ink-soft">{[l.number, l.order_number, l.city, l.vehicle_no].filter(Boolean).join(", ")}</span></span>
               <span className="flex flex-col items-end gap-1"><span className="type-data">{t("{n} loaded", { n: l.pieces })}</span>{l.sent_at ? <Pill tone="ok">{t("Sent {day}", { day: dayOf(l.sent_at) })}</Pill> : <Pill tone="wait">{t("Loading")}</Pill>}</span></Link></li>))}</ul> : <Empty>{t("Open an order and choose Load by scanning.")}</Empty>}</div>}</Ready>
           : <>
-            {tab === "open" && names.length > 0 && <ul aria-label={t("Where work stands")} className="flex gap-3 overflow-x-auto pb-1">{names.map((n) => (
+            {tab === "open" && names.length > 0 && <ul aria-label={t("Where work stands")} className="no-bar flex gap-3 overflow-x-auto pb-1">{names.map((n) => (
               <li key={n}><button type="button" aria-pressed={n === picked} onClick={() => setStep(n === picked ? "" : n)} className={`${card} min-w-32 px-4 py-3 text-left hover:border-thread aria-pressed:border-thread aria-pressed:bg-thread-tint`}><span className="type-data block text-2xl font-semibold">{at.get(n)!.length}</span><span className="block whitespace-nowrap text-ink-soft">{t(n)}</span></button></li>))}</ul>}
             <div className={`${card} overflow-hidden`}>{rows.length ? <ul className="divide-y divide-line">{rows.map((j) => (
               <li key={j.id}><Link href={`/factory?j=${j.id}`} scroll={false} className="block px-4 py-3.5 hover:bg-cloth sm:px-5">
@@ -118,7 +119,7 @@ function JobDialog({ id, changed, onClose }: { id: string; changed: () => void; 
           {!j.done_at && <a href={`/api/jobs/${id}/pdf`} target="_blank" rel="noopener" className={quiet}><Printer size={20} aria-hidden="true" />{t("Print card")}</a>}
           {j.order_id && <Link href={`/orders?o=${j.order_id}`} className={quiet}>{t("Order")} {j.order_number}</Link>}
           {j.machine_id && me?.role !== "accounts" && <Link href={`/machines?m=${j.machine_id}`} className={quiet}>{t("Machine")}</Link>}
-          {makes && !j.done_at && <button type="button" className={`${quiet} text-block`} onClick={() => { if (window.confirm(t("Cancel this job card? Its code stops working."))) api(`jobs/${id}/cancel`, "POST").then(() => { changed(); onClose(); }, (e) => setState({ error: e.message })); }}>{t("Cancel card")}</button>}
+          {makes && !j.done_at && <button type="button" className={`${quiet} text-block`} onClick={async () => { if (await ask(t("Cancel this job card? Its code stops working."), t("Cancel card"))) api(`jobs/${id}/cancel`, "POST").then(() => { changed(); onClose(); }, (e) => setState({ error: e.message })); }}>{t("Cancel card")}</button>}
         </div>
         {!j.done_at && !j.problem && <details><summary className="min-h-11 cursor-pointer py-2 font-medium">{t("Report a problem")}</summary><Saver submit={t("Save")} after={() => {}} save={(v) => run({ action: "problem", note: v.note })}><Field label={t("What is wrong?")}><input name="note" required minLength={3} maxLength={300} className={field} /></Field></Saver></details>}
         {j.log.some((l) => l.started_at) && <section><h3 className="font-semibold">{t("What happened")}</h3><ul className="mt-2 divide-y divide-line">{j.log.filter((l) => l.started_at).map((l) => <li key={l.position} className="flex justify-between gap-3 py-2"><span><span className="font-medium">{t(j.steps[l.position]?.name ?? "")}</span><span className="block text-ink-soft">{[l.by, l.note].filter(Boolean).join(", ")}</span></span><span className="type-data shrink-0 text-right text-ink-soft">{when(l.started_at!)}{l.finished_at && ` - ${when(l.finished_at)}`}</span></li>)}</ul></section>}
@@ -157,7 +158,7 @@ function Setup() {
   const pin = (w: Worker) => act(() => api(`jobs/workers/${w.id}/pin`, "POST").then(() => workers.mutate()), "PIN changed", t);
   return <div className="space-y-8">
     <section><h3 className="text-xl font-semibold">{t("Worker PINs")}</h3><p className="mt-1 text-ink-soft">{t("A worker needs only this number and a phone. It shows who did each step.")}</p>
-      <Ready from={workers}>{(list) => <ul className="mt-3 divide-y divide-line">{list.map((w) => <li key={w.id} className="flex min-h-14 items-center gap-3 py-1.5"><span className="min-w-0 flex-1"><strong className="block truncate font-semibold">{w.name}</strong><span className="text-ink-soft">{w.work}</span></span>{w.pin && <span className="type-data text-2xl font-semibold tracking-[0.2em]">{w.pin}</span>}<button type="button" className={w.pin ? quiet : soft} onClick={() => { if (!w.pin || window.confirm(t("Give {name} a new PIN? The old one stops working.", { name: w.name }))) pin(w); }}>{t(w.pin ? "New PIN" : "Give a PIN")}</button></li>)}</ul>}</Ready>
+      <Ready from={workers}>{(list) => <ul className="mt-3 divide-y divide-line">{list.map((w) => <li key={w.id} className="flex min-h-14 items-center gap-3 py-1.5"><span className="min-w-0 flex-1"><strong className="block truncate font-semibold">{w.name}</strong><span className="text-ink-soft">{w.work}</span></span>{w.pin && <span className="type-data text-2xl font-semibold tracking-[0.2em]">{w.pin}</span>}<button type="button" className={w.pin ? quiet : soft} onClick={async () => { if (!w.pin || await ask(t("Give {name} a new PIN? The old one stops working.", { name: w.name }), t("New PIN"), true)) pin(w); }}>{t(w.pin ? "New PIN" : "Give a PIN")}</button></li>)}</ul>}</Ready>
       <details className="mt-2"><summary className="flex min-h-11 cursor-pointer items-center gap-2 py-2 font-medium"><UserPlus size={20} aria-hidden="true" />{t("Add a worker")}</summary><Saver submit={t("Add and give a PIN")} after={() => workers.mutate()} save={(v) => api("jobs/workers", "POST", v)}><div className="grid grid-cols-2 gap-4"><Field label={t("Name")}><input name="name" required maxLength={120} className={field} /></Field><Field label={t("Work")}><input name="work" maxLength={80} placeholder={t("Fitter, welder")} className={field} /></Field></div></Saver></details></section>
     <section><h3 className="text-xl font-semibold">{t("Steps on a job card")}</h3>
       <Ready from={steps}>{(s) => { const p = s.products.find((x) => x.id === product), list = p ? p.steps ?? s.steps : s.steps; return <>

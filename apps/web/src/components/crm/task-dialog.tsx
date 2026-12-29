@@ -7,6 +7,7 @@ import { api, taskStages, upload, useApi, useHas, type Customer, type Member, ty
 import { useT } from "@/lib/i18n";
 import { useAutosave } from "@/lib/keep";
 import { Attachment, Dialog, Field, field, primary, Problem, quiet, Recorder, SaveNote } from "./parts";
+import { ask } from "./confirm";
 
 const next: Record<string, [label: string, stage: string]> = {
   todo: ["Start task", "doing"], doing: ["Mark done", "done"], waiting: ["Mark done", "done"], done: ["Open again", "todo"],
@@ -48,7 +49,7 @@ export function TaskDialog({ task, refresh, onMove, onClose }: { task: Task; ref
       <section className="mt-6">
         <h3 className="font-semibold">{t("Attachments")}</h3>
         <ul className="mt-2 space-y-2">
-          {task.files.map((f) => <li key={f.id} className="flex items-center gap-2"><div className="min-w-0 flex-1"><Attachment file={f} /></div><button type="button" aria-label={t("Remove {name}", { name: f.name })} disabled={!!state.busy} onClick={() => { if (window.confirm(t("Remove {name}? This can't be undone.", { name: f.name }))) act("remove", () => api(`files/${f.id}`, "DELETE")); }} className="grid size-11 shrink-0 place-items-center text-ink-soft hover:text-block"><Trash size={20} /></button></li>)}
+          {task.files.map((f) => <li key={f.id} className="flex items-center gap-2"><div className="min-w-0 flex-1"><Attachment file={f} /></div><button type="button" aria-label={t("Remove {name}", { name: f.name })} disabled={!!state.busy} onClick={async () => { if (await ask(t("Remove {name}? This can't be undone.", { name: f.name }), t("Remove"))) act("remove", () => api(`files/${f.id}`, "DELETE")); }} className="grid size-11 shrink-0 place-items-center text-ink-soft hover:text-block"><Trash size={20} /></button></li>)}
         </ul>
         <div className="mt-3 flex flex-wrap gap-2">
           <label className={`${quiet} cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-thread`}><Paperclip size={20} aria-hidden="true" />{t(state.busy === "upload" ? "Uploading" : "Add photo or file")}<input type="file" multiple className="sr-only" disabled={!!state.busy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) attach(f); }} /></label>
@@ -60,7 +61,7 @@ export function TaskDialog({ task, refresh, onMove, onClose }: { task: Task; ref
         <SaveNote save={save} />
         <div className="flex flex-wrap justify-between gap-3">
           <button type="button" disabled={!!state.busy} onClick={async () => { if (await save.flush()) { onMove(stage); onClose(); } }} className={primary}>{t(label)}</button>
-          <button type="button" disabled={!!state.busy} onClick={async () => { if (window.confirm(t("Delete this task and its attachments? This can't be undone.")) && (await act("delete", () => api(`tasks/${task.id}`, "DELETE")))) onClose(); }} className={`${quiet} text-block`}>{t("Delete task")}</button>
+          <button type="button" disabled={!!state.busy} onClick={async () => { if (await ask(t("Delete this task and its attachments? This can't be undone."), t("Delete")) && (await act("delete", () => api(`tasks/${task.id}`, "DELETE")))) onClose(); }} className={`${quiet} text-block`}>{t("Delete task")}</button>
         </div>
       </div>
     </Dialog>

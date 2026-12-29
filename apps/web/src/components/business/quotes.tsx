@@ -2,18 +2,19 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useDeferredValue, useState } from "react";
 import { ArrowLeft, CopySimple, PencilSimple, Plus, PaperPlaneTilt, Trash } from "@phosphor-icons/react";
 import { useHas, api, dayOf, dueDay, useApi, useMe, type Customer } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
 import { setKept, useKept } from "@/lib/keep";
 import { payMethods, rupees, sources, states, toPaise, totals, units, type Line, type ShipTo } from "@/lib/money";
-import { Dialog, Field, field, PageHead, primary, Problem, quiet, Saver, soft, Tabs } from "../crm/parts";
-import { act, amount, card, Empty, inDays, Pill, Ready, type Product, type Quotation } from "./bits";
+import { Dialog, Field, field, PageHead, primary, Problem, quiet, Saver, SearchField, soft, Tabs } from "../crm/parts";
+import { act, amount, card, Empty, Figures, inDays, Pill, Ready, type Product, type Quotation } from "./bits";
 import { PdfLink, SendDocument } from "./documents";
 import { Charges, decimal, fromCharge, num, ShipFields, Sum, toCharge, UnitSelect, type ChargeDraft } from "./papers";
 import { PoDialog, TermFields, termText } from "./po";
 import { termKeys, termNames, type Terms } from "@/lib/po";
+import { ask } from "../crm/confirm";
 
 const names = { draft: "Draft", sent: "Sent", accepted: "Accepted", lost: "Lost" } as const;
 const tone = { draft: "plain", sent: "blue", accepted: "ok", lost: "bad" } as const;
@@ -32,22 +33,39 @@ function List() {
   const me = useMe();
   const quotes = useApi<Quotation[]>("quotes", 15000);
   const [show, setShow] = useState("all");
+  const [search, setSearch] = useState("");
+  const q = useDeferredValue(search.trim().toLowerCase());
   const [prices, setPrices] = useState(false);
   return (
     <>
       <PageHead title={t("Quotations")}>
-        {me && me.role !== "accounts" && <div className="flex gap-2"><button type="button" className={quiet} onClick={() => setPrices(true)}>{t("Price list")}</button><Link href="/quotes?q=new" transitionTypes={["nav-forward"]} className={primary}><Plus size={20} weight="bold" aria-hidden="true" />{t("New quotation")}</Link></div>}
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchField value={search} onChange={setSearch} label={t("Search quotations")} placeholder={t("Customer or number")} />
+          {me && me.role !== "accounts" && <><button type="button" className={quiet} onClick={() => setPrices(true)}>{t("Price list")}</button><Link href="/quotes?q=new" transitionTypes={["nav-forward"]} className={primary}><Plus size={20} weight="bold" aria-hidden="true" />{t("New quotation")}</Link></>}
+        </div>
       </PageHead>
       <Ready from={quotes}>{(all) => {
-        const rows = all.filter((q) => show === "all" || q.status === show);
-        const n = (s: string) => all.filter((q) => q.status === s).length;
-        return <div className="mx-auto max-w-5xl space-y-4 p-4 lg:p-6">
-          <div className="overflow-x-auto"><Tabs value={show} onChange={setShow} options={[["all", t("All"), all.length], ["draft", t("Draft"), n("draft")], ["sent", t("Sent"), n("sent")], ["accepted", t("Accepted"), n("accepted")], ["lost", t("Lost"), n("lost")]]} /></div>
-          <div className={`${card} overflow-hidden`}>{rows.length ? <ul className="divide-y divide-line">{rows.map((q) => (
-            <li key={q.id}><Link href={`/quotes?q=${q.id}`} transitionTypes={["nav-forward"]} className="flex min-h-18 items-center gap-4 px-4 py-3 hover:bg-cloth sm:px-5">
-              <span className="min-w-0 flex-1"><strong className="block truncate font-semibold">{q.customer}</strong><span className="block truncate text-ink-soft">{q.number}, {dayOf(q.created_at)}</span></span>
-              <span className="flex flex-col items-end gap-1 sm:flex-row-reverse sm:items-center sm:gap-5"><span className={amount}>{rupees(q.total)}</span><State q={q} /></span>
-            </Link></li>))}</ul> : <Empty>{t(all.length ? "Nothing here." : "Make your first quotation. It takes a customer and one machine.")}</Empty>}</div>
+        const matches = (x: Quotation) => !q || `${x.customer} ${x.company} ${x.number}`.toLowerCase().includes(q);
+        const rows = all.filter((x) => (show === "all" || x.status === show) && matches(x));
+        const n = (s: string) => all.filter((x) => x.status === s).length;
+        const sum = (items: Quotation[]) => rupees(items.reduce((acc, x) => acc + x.total, 0));
+        const awaiting = all.filter((x) => x.blocked && x.status === "draft").length;
+        return <div className="max-w-[88rem] space-y-5 p-4 lg:p-6">
+          <Figures items={[
+            [t("Sent & open"), sum(all.filter((x) => x.status === "sent"))],
+            [t("Accepted"), sum(all.filter((x) => x.status === "accepted"))],
+            [t("Drafts"), String(n("draft"))],
+            [t("Needs approval"), String(awaiting), awaiting > 0],
+          ]} />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="overflow-x-auto"><Tabs value={show} onChange={setShow} options={[["all", t("All"), all.length], ["draft", t("Draft"), n("draft")], ["sent", t("Sent"), n("sent")], ["accepted", t("Accepted"), n("accepted")], ["lost", t("Lost"), n("lost")]]} /></div>
+            {q && <span className="text-sm text-ink-soft">{t("{n} found", { n: rows.length })}</span>}
+          </div>
+          <div className={`${card} overflow-hidden`}>{rows.length ? <ul className="divide-y divide-line">{rows.map((item) => (
+            <li key={item.id}><Link href={`/quotes?q=${item.id}`} transitionTypes={["nav-forward"]} className="flex min-h-18 items-center gap-4 px-4 py-3 transition-colors duration-150 hover:bg-cloth/70 active:bg-cloth sm:px-5">
+              <span className="min-w-0 flex-1"><strong className="block truncate font-semibold text-ink">{item.customer}</strong><span className="type-data block truncate text-[0.9375rem] text-ink-soft">{item.number}, {dayOf(item.created_at)}</span></span>
+              <span className="flex flex-col items-end gap-1 sm:flex-row-reverse sm:items-center sm:gap-5"><span className={amount}>{rupees(item.total)}</span><State q={item} /></span>
+            </Link></li>))}</ul> : <Empty>{q ? <span className="space-y-2"><span className="block">{t("No quotations match that search.")}</span><button type="button" onClick={() => setSearch("")} className="font-semibold text-thread hover:underline">{t("Clear search")}</button></span> : t(all.length ? "Nothing here." : "Make your first quotation. It takes a customer and one machine.")}</Empty>}</div>
         </div>;
       }}</Ready>
       {prices && <Dialog title={t("Price list")} onClose={() => setPrices(false)}><Prices admin={me?.role === "admin"} /></Dialog>}
@@ -77,7 +95,7 @@ function Prices({ admin }: { admin: boolean }) {
     <div className="space-y-6">
       <Ready from={list}>{(items) => items.length ? <ul className="divide-y divide-line">{items.map((p) => <li key={p.id} className="flex items-center gap-3 py-2"><span className="min-w-0 flex-1"><strong className="block font-semibold">{p.name}</strong><span className="text-ink-soft">HSN {p.hsn || "-"}, GST {p.gst_pct}%{p.unit && `, ${t(p.unit)}`}{own.filter((f) => p.extra[f.key]).map((f) => `, ${f.label}: ${p.extra[f.key]}`).join("")}{p.cost !== undefined && `, ${t("cost")} ${p.cost ? rupees(p.cost) : t("not set")}`}</span></span><span className={amount}>{rupees(p.price)}</span>
         {admin && <button type="button" aria-label={`${t("Edit")} ${p.name}`} className="grid size-11 place-items-center rounded-label hover:bg-cloth" onClick={() => { setEditing(p); setMade(made + 1); }}><PencilSimple size={20} /></button>}
-        {admin && <button type="button" aria-label={`${t("Remove")} ${p.name}`} className="grid size-11 place-items-center rounded-label hover:bg-cloth" onClick={() => act(() => api(`products/${p.id}`, "PATCH", { active: false }).then(() => list.mutate()), "Removed from the price list", t)}><Trash size={20} /></button>}</li>)}</ul> : <Empty>{t("No machines or parts yet.")}</Empty>}</Ready>
+        {admin && <button type="button" aria-label={`${t("Remove")} ${p.name}`} className="grid size-11 place-items-center rounded-label hover:bg-cloth" onClick={async () => await ask(t("Remove {name} from the price list?", { name: p.name }), t("Remove")) && act(() => api(`products/${p.id}`, "PATCH", { active: false }).then(() => list.mutate()), "Removed from the price list", t)}><Trash size={20} /></button>}</li>)}</ul> : <Empty>{t("No machines or parts yet.")}</Empty>}</Ready>
       {admin && <>
         <h3 className="border-t border-line pt-5 text-xl font-semibold">{editing ? t("Edit {name}", { name: editing.name }) : t("Add to the price list")}</h3>
         <Saver key={made} submit={t(editing ? "Save changes" : "Save to price list")} after={() => { list.mutate(); setEditing(undefined); setMade(made + 1); }} save={(v) => {
@@ -143,7 +161,7 @@ function Editor({ q, from, done }: { q?: Quotation; from?: Quotation; done?: () 
   return (
     <form onSubmit={save}>
       <PageHead title={q ? q.number : t("New quotation")}>{q ? <button type="button" onClick={done} className={quiet}>{t("Cancel")}</button> : <Link href="/quotes" transitionTypes={["nav-back"]} className={quiet}><ArrowLeft size={20} aria-hidden="true" />{t("Quotations")}</Link>}</PageHead>
-      <div className="mx-auto grid max-w-5xl gap-5 p-4 lg:p-6">
+      <div className="grid max-w-5xl gap-5 p-4 lg:p-6">
         <div className={`${card} grid gap-4 p-4 sm:grid-cols-2 sm:p-5`}>
           <Field label={t("Customer")}><select required value={who} onChange={(e) => setWho(e.target.value)} className={field}><option value="">{t("Choose a customer")}</option>{customers?.map((c) => <option key={c.id} value={c.id}>{c.name}{c.company && `, ${c.company}`}</option>)}</select></Field>
           <Field label={t("Price valid until")}><input name="valid" type="date" required defaultValue={q?.valid_until ?? inDays(15)} className={field} /></Field>
@@ -187,7 +205,7 @@ function Detail({ q, refresh }: { q: Quotation & { buyer?: { gstin: string; stat
   return (
     <>
       <PageHead title={q.revision ? `${q.number} R${q.revision}` : q.number}><Link href="/quotes" transitionTypes={["nav-back"]} className={quiet}><ArrowLeft size={20} aria-hidden="true" />{t("Quotations")}</Link></PageHead>
-      <div className="mx-auto grid max-w-5xl items-start gap-5 p-4 lg:grid-cols-[1fr_20rem] lg:p-6">
+      <div className="grid max-w-5xl items-start gap-5 p-4 lg:grid-cols-[1fr_20rem] lg:p-6">
         <div className={card}>
           <div className="flex items-start justify-between gap-3 p-4 sm:p-5"><div><h2 className="text-xl font-semibold">{q.customer}</h2><p className="text-ink-soft">{q.company}</p></div><State q={q} /></div>
           <ul className="divide-y divide-line border-y border-line">{q.lines.map((l, i) => <li key={i} className="flex justify-between gap-4 px-4 py-3 sm:px-5"><span><strong className="block font-semibold">{l.name}</strong>{l.about && <span className="block whitespace-pre-line text-ink-soft">{l.about}</span>}<span className="text-ink-soft">{l.qty} {l.unit && t(l.unit)} x {rupees(l.price)}{l.discount_pct > 0 && `, ${l.discount_pct}% ${t("off")}`}</span></span><span className={amount}>{rupees(totals([l], true).taxable)}</span></li>)}</ul>

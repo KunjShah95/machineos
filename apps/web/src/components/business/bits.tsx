@@ -25,14 +25,27 @@ export type Credit = { id: string; number: string; reason: string; total: number
 
 export const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 export const inDays = (n: number) => new Date(Date.parse(today()) + n * 864e5).toISOString().slice(0, 10);
-export const card = "rounded-2xl border border-line bg-paper";
+export const card = "rounded-2xl border border-line bg-paper shadow-[0_1px_2px_rgb(18_22_31/0.04)]";
 export const amount = "type-data shrink-0 text-right font-semibold tabular-nums";
 const tones = { ok: "bg-ok-tint text-ok", wait: "bg-review-tint text-review", bad: "bg-block-tint text-block", plain: "bg-cloth-deep text-ink-soft", blue: "bg-thread-tint text-thread-deep" };
 export function Pill({ tone, children }: { tone: keyof typeof tones; children: ReactNode }) {
-  return <span className={`inline-block shrink-0 rounded-full px-2.5 py-0.5 text-sm font-medium ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-sm font-medium whitespace-nowrap ${tones[tone]}`}>{children}</span>;
 }
+/** Four numbers on one sheet, like the top of a ledger. Zeros step back so the others stand out. */
 export function Figures({ items }: { items: [label: string, value: string, alert?: boolean][] }) {
-  return <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">{items.map(([label, value, alert]) => <div key={label} className={`${card} p-4 sm:p-5`}><dt className="font-medium text-ink-soft">{label}</dt><dd className={`type-data mt-2 text-xl font-semibold break-words sm:text-2xl ${alert ? "text-block" : ""}`}>{value}</dd></div>)}</dl>;
+  return (
+    <dl className={`${card} grid grid-cols-2 gap-px overflow-hidden bg-line! lg:grid-cols-4`}>
+      {items.map(([label, value, alert]) => (
+        <div key={label} className="bg-paper px-4 py-3 sm:px-5 sm:py-4">
+          <dt className="flex items-center gap-2 text-[0.95rem] text-ink-soft">
+            {alert && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-block" />}
+            <span className="min-w-0">{label}</span>
+          </dt>
+          <dd className={`type-data mt-0.5 text-xl font-semibold tracking-tight break-words sm:text-2xl ${alert ? "text-block" : /^₹?0$/.test(value) ? "text-ink-soft" : "text-ink"}`}>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 /** Shows loading and errors, then the content. */
 export function Ready<D>({ from, children }: { from: { data?: D; error?: Error; mutate: KeyedMutator<D> }; children: (data: D) => ReactNode }) {
@@ -40,7 +53,13 @@ export function Ready<D>({ from, children }: { from: { data?: D; error?: Error; 
   if (from.data !== undefined) return children(from.data);
   return from.error ? <div className="p-5"><Problem>{t(from.error.message)}</Problem></div> : <Loading />;
 }
-export const Empty = ({ children }: { children: ReactNode }) => <p className="p-8 text-center text-ink-soft">{children}</p>;
+export const Empty = ({ children, action }: { children: ReactNode; action?: ReactNode }) => (
+  <div className="px-6 py-12 text-center text-ink-soft">
+    <span aria-hidden="true" className="day-seam mx-auto mb-5 block w-[4.4rem] text-thread/45" />
+    <div className="mx-auto max-w-[46ch] text-pretty">{children}</div>
+    {action && <div className="mt-5">{action}</div>}
+  </div>
+);
 /** Runs an action, then says it worked or why it didn't. */
 export const act = (work: () => Promise<unknown>, done: string, t: (s: string) => string) =>
   work().then(() => toast(t(done)), (e: Error) => toast(t(e.message)));

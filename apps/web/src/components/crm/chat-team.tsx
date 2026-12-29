@@ -11,6 +11,7 @@ import { ChatHead, useChat } from "./chat-frame";
 import { GroupInfo } from "./chat-group";
 import { Messages } from "./chat-messages";
 import { Loading, Problem, quiet } from "./parts";
+import { ask } from "./confirm";
 
 /** One tick: sent. Two: some have read it. Two in blue: everyone has. */
 function Ticks({ seq, others }: { seq: number; others: ChatMember[] }) {
@@ -68,7 +69,7 @@ export function TeamChat({ id }: { id: string }) {
               if (ok) { setQuote(null); refresh("chats"); }
               return ok;
             }}
-            onFile={(f) => { if (window.confirm(t("Send {name} to {who}?", { name: f.name, who: data.chat.name }))) file(f); }} onVoice={file} />
+            onFile={async (f) => { if (await ask(t("Send {name} to {who}?", { name: f.name, who: data.chat.name }), t("Send"), true)) file(f); }} onVoice={file} />
         )}
       </footer>
       {info && <GroupInfo thread={data} me={me.id} onChange={relist} onClose={() => setInfo(false)} onLeft={() => { refresh("chats"); router.replace("/inbox"); }} />}

@@ -6,6 +6,7 @@ import { api, roles, useApi, useMe, type Member, type Role } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
 import { Invites } from "./invites";
 import { Avatar, field, Loading, PageHead, Problem, quiet } from "./parts";
+import { ask } from "./confirm";
 
 const about: [Role, string][] = [
   ["admin", "Everything in the company, the team and the WhatsApp connection."],
@@ -25,7 +26,7 @@ export function Team() {
   const change = async (m: Member, to: { role?: Role; active?: boolean; two_step?: false }) => {
     const warning = to.two_step === false ? "Turn off two-step login for {name}? Do this only if they lost their phone and asked you themselves." : to.active === false ? "Deactivate {name}? They are signed out now, and their customers become unassigned."
       : to.role && !["admin", "sales"].includes(to.role) && ["admin", "sales"].includes(m.role) ? "Change the role of {name}? Their customers become unassigned." : "";
-    if (warning && !window.confirm(t(warning, { name: m.name }))) return;
+    if (warning && !(await ask(t(warning, { name: m.name }), t("Continue")))) return;
     setProblem("");
     try { await api(`team/${m.id}`, "PATCH", to); } catch (e) { setProblem((e as Error).message); }
     mutate();

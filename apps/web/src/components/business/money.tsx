@@ -6,11 +6,12 @@ import { FilePdf, PaperPlaneTilt, Plus } from "@phosphor-icons/react";
 import { api, dueDay, useApi, useHas, useMe } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
 import { payMethods, rupees, sources, toPaise } from "@/lib/money";
-import { Dialog, Field, field, Loading, PageHead, primary, quiet, Saver, soft } from "../crm/parts";
+import { Dialog, Field, field, Loading, PageHead, primary, quiet, Saver, soft, Tabs } from "../crm/parts";
 import { act, amount, card, Empty, Figures, Pill, Ready, today, type Company, type Invoice } from "./bits";
 import { Downloads, SendDocument } from "./documents";
 import { CreditDialog, CreditList, InvoicePdf, TransportDialog } from "./papers";
 import { Payment, StateSelect } from "./quotes";
+import { ask } from "../crm/confirm";
 
 type Bill = { id: string; payee: string; category: string; amount: number; gst: number; bill_no: string; billed_on: string; due_on: string | null; paid_on: string | null; paid_by: string; paid_ref: string };
 type Books = { month: string; last: string; closed_through: string | null; sales: number; cgst: number; sgst: number; igst: number; input: number; invoices: Invoice[]; bills: Bill[]; missing: { id: string; number: string; customer: string }[] };
@@ -25,8 +26,8 @@ export function Money() {
   return (
     <>
       <PageHead title={t("Money")} />
-      <div className="mx-auto max-w-5xl space-y-5 p-4 lg:p-6">
-        <div className="overflow-x-auto"><div className="inline-flex rounded-label bg-cloth p-1">{views.filter(([k]) => admin || k !== "company").map(([k, l]) => <button key={k} type="button" aria-pressed={k === view} onClick={() => setView(k)} className="min-h-10 rounded-[7px] px-3.5 font-medium whitespace-nowrap text-ink-soft hover:text-ink aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-sm">{t(l)}</button>)}</div></div>
+      <div className="max-w-[88rem] space-y-5 p-4 lg:p-6">
+        <div className="overflow-x-auto"><Tabs value={view} onChange={setView} options={views.filter(([k]) => admin || k !== "company").map(([k, l]) => [k, t(l)])} /></div>
         {view === "in" ? <Collect /> : view === "out" ? <Bills /> : view === "gst" ? <Accounts /> : <CompanyDetails />}
       </div>
     </>
@@ -47,7 +48,7 @@ function Collect() {
       <div className={`${card} overflow-hidden`}>{rows.length ? <ul className="divide-y divide-line">{rows.map((i) => {
         const days = Math.round((Date.parse(now) - Date.parse(i.due_on)) / 864e5);
         return <li key={i.id}><button type="button" onClick={() => setOpen(i.id)} className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-cloth sm:px-5"><span className="min-w-0 flex-1"><strong className="block truncate font-semibold">{i.customer}</strong><span className="block truncate text-ink-soft">{i.number}, {t("due")} {dueDay(i.due_on)}</span></span><span className="flex flex-col items-end gap-1"><span className={amount}>{rupees(left(i) || i.total)}</span>{i.cancelled_at ? <Pill tone="plain">{t("Cancelled")}</Pill> : !left(i) ? <Pill tone="ok">{t("Paid")}</Pill> : days > 0 ? <Pill tone="bad">{t("{n} days late", { n: days })}</Pill> : <Pill tone="wait">{t(i.paid ? "Part paid" : "Not paid")}</Pill>}</span></button></li>;
-      })}</ul> : <Empty>{t("No invoices yet. Open an accepted quotation and choose Make invoice.")}</Empty>}</div>
+      })}</ul> : <Empty action={<Link href="/quotes" transitionTypes={["nav-forward"]} className={soft}>{t("Quotations")}</Link>}>{t("No invoices yet. Open an accepted quotation and choose Make invoice.")}</Empty>}</div>
       {open && <InvoiceDialog key={open.id} i={open} changed={() => list.mutate()} onClose={() => { setOpen(undefined); list.mutate(); }} />}
     </>;
   }}</Ready>;
@@ -71,7 +72,7 @@ function InvoiceDialog({ i, changed, onClose }: { i: Invoice; changed: () => voi
     <div className="mt-4 flex flex-wrap gap-2">{left(i) > 0 && <button type="button" className={primary} onClick={() => setPaying(true)}>{t("Record payment")}</button>}<InvoicePdf id={i.id} />{!i.cancelled_at && <button type="button" className={quiet} onClick={() => setSending({ kind: "invoices", id: i.id, number: i.number })}><PaperPlaneTilt size={20} aria-hidden="true" />{t("Send on WhatsApp")}</button>}{!i.cancelled_at && <button type="button" className={quiet} onClick={() => setThen("transport")}>{t("Transport details")}</button>}{!i.cancelled_at && i.credited < i.total && <button type="button" className={quiet} onClick={() => setThen("credit")}>{t("Make credit note")}</button>}{chats && <Link href={`/inbox?c=${i.customer_id}`} className={quiet}>{t("Open chat")}</Link>}</div>
     <CreditList i={i} onSend={(c) => setSending({ kind: "credits", id: c.id, number: c.number })} changed={changed} />
     <h3 className="mt-6 mb-1 font-semibold">{t("Payments")}</h3>
-    <Ready from={paid}>{(rows) => rows.length ? <ul className="divide-y divide-line">{rows.map((p) => <li key={p.id} className="flex flex-wrap items-center gap-x-3 py-2"><span className={`flex-1 ${p.voided_at ? "text-ink-soft line-through" : ""}`}>{dueDay(p.paid_on)}, {t(p.method)} {p.note}</span><span className={`${amount} ${p.voided_at ? "text-ink-soft line-through" : ""}`}>{rupees(p.amount)}</span>{!p.voided_at && <><a href={`/api/payments/${p.id}/pdf`} target="_blank" rel="noopener" className="flex min-h-11 items-center px-2 font-medium text-thread hover:underline">{t("Receipt")}</a><button type="button" className="min-h-11 px-2 font-medium text-thread hover:underline" onClick={() => setSending({ kind: "payments", id: p.id, number: p.number })}>{t("Send")}</button></>}{!p.voided_at && <button type="button" className="min-h-11 px-2 font-medium text-block hover:underline" onClick={() => act(() => api(`payments/${p.id}/void`, "POST").then(onClose), "Payment crossed out", t)}>{t("Cross out")}</button>}</li>)}</ul> : <p className="text-ink-soft">{t("No payments yet.")}</p>}</Ready>
+    <Ready from={paid}>{(rows) => rows.length ? <ul className="divide-y divide-line">{rows.map((p) => <li key={p.id} className="flex flex-wrap items-center gap-x-3 py-2"><span className={`flex-1 ${p.voided_at ? "text-ink-soft line-through" : ""}`}>{dueDay(p.paid_on)}, {t(p.method)} {p.note}</span><span className={`${amount} ${p.voided_at ? "text-ink-soft line-through" : ""}`}>{rupees(p.amount)}</span>{!p.voided_at && <><a href={`/api/payments/${p.id}/pdf`} target="_blank" rel="noopener" className="flex min-h-11 items-center px-2 font-medium text-thread hover:underline">{t("Receipt")}</a><button type="button" className="min-h-11 px-2 font-medium text-thread hover:underline" onClick={() => setSending({ kind: "payments", id: p.id, number: p.number })}>{t("Send")}</button></>}{!p.voided_at && <button type="button" className="min-h-11 px-2 font-medium text-block hover:underline" onClick={async () => await ask(t("Cross out this payment of {amount}? The customer owes it again.", { amount: rupees(p.amount) }), t("Cross out")) && act(() => api(`payments/${p.id}/void`, "POST").then(onClose), "Payment crossed out", t)}>{t("Cross out")}</button>}</li>)}</ul> : <p className="text-ink-soft">{t("No payments yet.")}</p>}</Ready>
     {!i.cancelled_at && !i.credited && <details className="mt-6 border-t border-line pt-2"><summary className="min-h-11 cursor-pointer py-2 font-medium">{t("Cancel this invoice")}</summary><Saver submit={t("Cancel invoice")} after={onClose} save={(v) => api(`invoices/${i.id}/cancel`, "POST", { reason: v.reason })}><Field label={t("Reason")}><input name="reason" required className={field} /></Field></Saver></details>}
   </Dialog>;
 }
@@ -90,9 +91,9 @@ function Bills() {
     return <>
       <Figures items={[[t("You owe"), sum(due)], [t("Late"), sum(late), late.length > 0], [t("Unpaid bills"), String(due.length)], [t("Paid this month"), sum(all.filter((b) => b.paid_on?.startsWith(today().slice(0, 7))))]]} />
       <button type="button" className={primary} onClick={() => setAdding(true)}><Plus size={20} weight="bold" aria-hidden="true" />{t("Add bill or expense")}</button>
-      <div className={card}>{all.length ? <ul className="divide-y divide-line">{all.map((b) => <li key={b.id} className="flex items-center gap-4 px-4 py-3 sm:px-5"><span className="min-w-0 flex-1"><strong className="block truncate font-semibold">{b.payee}</strong><span className="block truncate text-ink-soft">{t(b.category)}, {b.paid_on ? `${t("paid")} ${dueDay(b.paid_on)}${b.paid_by && `, ${t(b.paid_by)}`}` : `${t("due")} ${dueDay(b.due_on ?? b.billed_on)}`}</span></span><span className={amount}>{rupees(b.amount)}</span>
-        <a href={`/api/bills/${b.id}/pdf`} target="_blank" rel="noopener" aria-label={`${t("Voucher")}: ${b.payee}`} title={t("Voucher")} className="grid size-11 shrink-0 place-items-center rounded-label text-ink-soft hover:bg-cloth hover:text-ink"><FilePdf size={22} aria-hidden="true" /></a>
-        <button type="button" className={b.paid_on ? quiet : soft} onClick={() => b.paid_on ? act(() => api(`bills/${b.id}/paid`, "POST", { paid_on: null }).then(() => list.mutate()), "Marked as not paid", t) : setPaying(b)}>{t(b.paid_on ? "Undo" : "Paid")}</button></li>)}</ul> : <Empty>{t("No bills yet.")}</Empty>}</div>
+      <div className={card}>{all.length ? <ul className="divide-y divide-line">{all.map((b) => <li key={b.id} className="flex items-center gap-x-4 gap-y-1 px-4 py-3 max-sm:flex-wrap sm:px-5"><span className="min-w-0 flex-1 max-sm:basis-[58%]"><strong className="block truncate font-semibold">{b.payee}</strong><span className="block truncate text-ink-soft">{t(b.category)}, {b.paid_on ? `${t("paid")} ${dueDay(b.paid_on)}${b.paid_by && `, ${t(b.paid_by)}`}` : `${t("due")} ${dueDay(b.due_on ?? b.billed_on)}`}</span></span><span className={amount}>{rupees(b.amount)}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-2"><a href={`/api/bills/${b.id}/pdf`} target="_blank" rel="noopener" aria-label={`${t("Voucher")}: ${b.payee}`} title={t("Voucher")} className="grid size-11 shrink-0 place-items-center rounded-label text-ink-soft hover:bg-cloth hover:text-ink"><FilePdf size={22} aria-hidden="true" /></a>
+        <button type="button" className={b.paid_on ? quiet : soft} onClick={() => b.paid_on ? act(() => api(`bills/${b.id}/paid`, "POST", { paid_on: null }).then(() => list.mutate()), "Marked as not paid", t) : setPaying(b)}>{t(b.paid_on ? "Undo" : "Paid")}</button></span></li>)}</ul> : <Empty>{t("No bills yet.")}</Empty>}</div>
       {paying && <Dialog title={t("Pay {name}", { name: paying.payee })} onClose={() => setPaying(undefined)}><Saver submit={t("Mark as paid")} after={() => { setPaying(undefined); list.mutate(); }} save={(v) => api(`bills/${paying.id}/paid`, "POST", { paid_on: v.day, paid_by: v.method, paid_ref: v.ref })}>
         <p className="type-data text-xl font-semibold">{rupees(paying.amount)}</p>
         <div className="grid grid-cols-2 gap-4"><Field label={t("Paid on")}><input name="day" type="date" required defaultValue={today()} max={today()} className={field} /></Field><Field label={t("How")}><select name="method" className={field}>{payMethods.map((m) => <option key={m} value={m}>{t(m)}</option>)}</select></Field></div>

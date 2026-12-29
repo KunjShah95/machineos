@@ -11,6 +11,7 @@ import { Field, field, PageHead, primary, Problem, quiet, soft } from "../crm/pa
 import { toast } from "../crm/toast";
 import { act, card, Ready } from "./bits";
 import { Scanner } from "./scan";
+import { ask } from "../crm/confirm";
 
 export type LoadRow = { id: string; number: string; order_id: string; sent_at: string | null; created_at: string; vehicle_no: string; transporter: string; order_number: string; customer: string; city: string; pieces: number };
 type Travel = { transporter: string; vehicle_no: string; lr_no: string; eway_no: string };
@@ -36,7 +37,7 @@ export function LoadPage({ id }: { id: string }) {
   const load = useApi<Load>(`dispatches/${id}`, 8000);
   return <Ready from={load}>{(l) => <>
     <PageHead title={l.number}><Link href={`/orders?o=${l.order_id}`} transitionTypes={["nav-back"]} className={quiet}><ArrowLeft size={20} aria-hidden="true" />{t("Order")} {l.order_number}</Link></PageHead>
-    <div className="mx-auto max-w-2xl space-y-4 p-4 lg:p-6">
+    <div className="max-w-2xl space-y-4 p-4 lg:p-6">
       <div><h2 className="text-xl font-semibold">{l.customer}</h2><p className="text-ink-soft">{[l.company, l.ship_city || l.city].filter(Boolean).join(", ")}</p></div>
       {l.sent_at ? <Gone l={l} refresh={() => load.mutate()} /> : <Loading l={l} refresh={() => load.mutate()} />}
     </div></>}</Ready>;
@@ -61,7 +62,7 @@ function Loading({ l, refresh }: { l: Load; refresh: () => void }) {
   const go = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    if (rest > 0 && !window.confirm(t("{n} are still not loaded. Send this load now and the rest later?", { n: rest }))) return;
+    if (rest > 0 && !(await ask(t("{n} are still not loaded. Send this load now and the rest later?", { n: rest }), t("Send"), true))) return;
     setState({ busy: true });
     try {
       const r = await api<{ all: boolean; told: boolean; problem: string }>(`dispatches/${l.id}/out`, "POST", { ...travelFrom(f), driver_phone: String(f.get("driver_phone")), tell, language: String(f.get("language") ?? mine) });
@@ -76,7 +77,7 @@ function Loading({ l, refresh }: { l: Load; refresh: () => void }) {
       const need = tidy(x.ordered - x.gone), left = tidy(need - x.loaded), items = l.items.filter((i) => i.line === x.line);
       return <li key={x.line} className={`${card} p-4`}>
         <div className="flex items-start justify-between gap-3"><strong className="font-semibold">{x.name}</strong><span className={`type-data shrink-0 font-semibold ${left ? "" : "text-ok"}`}>{t("{n} of {all} loaded", { n: x.loaded, all: need })}</span></div>
-        <div aria-hidden="true" className="mt-2 h-2 overflow-hidden rounded-full bg-cloth-deep"><div className="h-full rounded-full bg-ok transition-[width] duration-300" style={{ width: `${need ? (x.loaded / need) * 100 : 100}%` }} /></div>
+        <div aria-hidden="true" className="mt-2 h-2 overflow-hidden rounded-full bg-cloth-deep"><div className="h-full origin-left bg-ok transition-transform duration-200 ease-out" style={{ transform: `scaleX(${need ? Math.min(1, x.loaded / need) : 1})` }} /></div>
         {items.length > 0 && <ul className="mt-2">{items.map((i) => <li key={i.id} className="flex min-h-11 items-center gap-2"><span className="flex-1">{i.serial || `${i.qty} ${x.unit}`}{!i.scanned && <span className="text-ink-soft">, {t("added by hand")}</span>}</span><button type="button" aria-label={`${t("Take off")} ${i.serial || i.qty}`} disabled={state.busy} onClick={() => act(() => api(`dispatches/${l.id}/remove`, "POST", { item: i.id }).then(refresh), "Taken off", t)} className="grid size-11 place-items-center rounded-label hover:bg-cloth"><Trash size={20} /></button></li>)}</ul>}
         {left > 0 && <details className="mt-1"><summary className="min-h-11 cursor-pointer py-2 font-medium text-thread">{t("No code on it? Add by hand")}</summary><form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); add("items", { line: x.line, qty: Number(String(new FormData(e.currentTarget).get("qty")).replaceAll(",", "")) }); }}><Field label={`${t("Quantity")}${x.unit && ` (${x.unit})`}`}><input key={left} name="qty" required inputMode="decimal" pattern="[0-9,]+(\.[0-9]{1,3})?" defaultValue={left} className={field} /></Field><button disabled={state.busy} className={soft}>{t("Add")}</button></form></details>}
       </li>;
@@ -91,7 +92,7 @@ function Loading({ l, refresh }: { l: Load; refresh: () => void }) {
       {tell && <Field label={t("Language")}><select name="language" defaultValue={mine} className={field}>{(Object.keys(langs) as Lang[]).map((k) => <option key={k} value={k}>{langs[k]}</option>)}</select></Field>}
       <Problem>{state.error && t(state.error)}</Problem>
       <button disabled={state.busy || !l.items.length} className={`${primary} min-h-14 w-full text-lg`}><Truck size={24} aria-hidden="true" />{t(rest ? "Send this part" : "Everything is loaded. Send")}</button>
-      <button type="button" className={`${quiet} w-full text-block`} onClick={() => { if (window.confirm(t("Cancel this load? Everything on it goes back."))) act(() => api(`dispatches/${l.id}/cancel`, "POST").then(() => router.replace(`/orders?o=${l.order_id}`)), "Load cancelled", t); }}>{t("Cancel this load")}</button>
+      <button type="button" className={`${quiet} w-full text-block`} onClick={async () => { if (await ask(t("Cancel this load? Everything on it goes back."), t("Cancel load"))) act(() => api(`dispatches/${l.id}/cancel`, "POST").then(() => router.replace(`/orders?o=${l.order_id}`)), "Load cancelled", t); }}>{t("Cancel this load")}</button>
     </form>
   </>;
 }

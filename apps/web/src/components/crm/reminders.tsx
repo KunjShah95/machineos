@@ -6,6 +6,7 @@ import { useHas, api, useApi, useMe, when } from "@/lib/crm";
 import { useLang, useT } from "@/lib/i18n";
 import { rupees } from "@/lib/money";
 import { fill, langs, templates, type Facts, type Kind, type Lang } from "@/lib/reminders";
+import { card, Empty } from "../business/bits";
 import { AutomationDialog, type Automation } from "./automation";
 import { stageNames } from "@/lib/orders";
 import { OwnTemplates } from "./new-template";
@@ -30,12 +31,12 @@ export function Reminders() {
   return (
     <>
       <PageHead title={t("Reminders")}><div className="flex gap-2"><button type="button" className={quiet} onClick={() => setWording(true)}>{t("Message templates")}</button>{admin && <button type="button" className={soft} onClick={() => setAuto(true)}>{t(on ? "Automatic: on" : "Automatic: off")}</button>}</div></PageHead>
-      <div className="mx-auto max-w-4xl space-y-4 p-4 lg:p-6">
+      <div className="max-w-4xl space-y-4 p-4 lg:p-6">
         <p className="text-ink-soft">{t(on ? "The app sends the reminders you chose once a day. You can still send any of them now." : "Read each message, then send it. An admin can also let the app send them once a day.")}</p>
         {states.error && <p className="rounded-2xl bg-review-tint p-4 text-review">{t(states.error.message)}</p>}
         {list.error && <Problem>{t(list.error.message)}</Problem>}
-        {!list.data ? !list.error && <Loading /> : !list.data.length ? <p className="rounded-2xl border border-line bg-paper p-8 text-center text-ink-soft">{t("No reminders are due.")}</p> : (
-          <ul className="divide-y divide-line rounded-2xl border border-line bg-paper">{list.data.map((r) => (
+        {!list.data ? !list.error && <Loading /> : !list.data.length ? <div className={card}><Empty>{t("No reminders are due.")}</Empty></div> : (
+          <ul className={`${card} divide-y divide-line`}>{list.data.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap sm:px-5">
               <Avatar name={r.name} />
               <span className="min-w-0 flex-1"><strong className="block truncate font-semibold">{r.name}</strong><span className="block text-ink-soft">{t(templates[r.kind].label)}, {r.number}</span>{r.last_at && <span className="block text-sm text-ink-soft">{t("Last sent")} {when(r.last_at)}</span>}{r.auto_off && <span className="block text-sm text-review">{t("Never sent automatically")}</span>}</span>

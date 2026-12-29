@@ -50,7 +50,7 @@ export function ChatHead({ id, name, kind, about, children }: { id: string; name
     <header className="flex items-center gap-2 border-b border-line bg-paper px-2 py-2.5 md:px-4">
       <Link href="/inbox" transitionTypes={["nav-back"]} aria-label={t("Back to chats")} className="grid size-11 shrink-0 place-items-center md:hidden"><ArrowLeft size={22} /></Link>
       <ChatAvatar name={name} kind={kind} />
-      <div className="ml-1 min-w-0 flex-1"><h2 className="truncate text-lg leading-tight font-semibold"><Name id={id}>{name}</Name></h2><p className="truncate text-ink-soft">{about}</p></div>
+      <div className="ml-1 min-w-0 flex-1"><h1 className="truncate text-lg leading-tight font-semibold"><Name id={id}>{name}</Name></h1><p className="truncate text-ink-soft">{about}</p></div>
       {children}
     </header>
   );

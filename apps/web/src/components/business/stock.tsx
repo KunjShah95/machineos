@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useDeferredValue, useState } from "react";
 import { Plus, Trash, WhatsappLogo } from "@phosphor-icons/react";
 import { api, dayOf, useApi, when } from "@/lib/crm";
 import { useT, type T } from "@/lib/i18n";
-import { Dialog, Field, field, PageHead, primary, Problem, quiet, Saver, soft, Tabs } from "../crm/parts";
-import { act, card, Empty, Pill, Ready } from "./bits";
+import { Dialog, Field, field, PageHead, primary, Problem, quiet, Saver, SearchField, soft, Tabs } from "../crm/parts";
+import { act, card, Empty, Figures, Pill, Ready } from "./bits";
+import { ask } from "../crm/confirm";
 
 type Material = { id: string; name: string; unit: string; min_level: number; supplier: string; supplier_phone: string | null; have: number; need: number; coming: number };
 type Recipe = { id: string; name: string; parts: { material_id: string; qty: number }[] };
@@ -26,24 +27,44 @@ export function Stock() {
   const goods = useApi<Goods[]>("stock/products");
   const [counting, setCounting] = useState<Goods>();
   const [tab, setTab] = useState("stock");
+  const [search, setSearch] = useState("");
+  const q = useDeferredValue(search.trim().toLowerCase());
   const [open, setOpen] = useState<Material | null>(null);
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [dialog, setDialog] = useState<"add" | "order" | null>(null);
   const refresh = () => { stock.mutate(); orders.mutate(); };
   return (
     <>
-      <PageHead title={t("Stock")}><div className="flex gap-2"><button type="button" className={quiet} onClick={() => setDialog("add")}><Plus size={20} weight="bold" aria-hidden="true" />{t("Add material")}</button><button type="button" disabled={!stock.data?.length} className={primary} onClick={() => setDialog("order")}>{t("Order from supplier")}</button></div></PageHead>
-      <Ready from={stock}>{(all) => <div className="mx-auto max-w-5xl space-y-4 p-4 lg:p-6">
-        <div className="overflow-x-auto"><Tabs value={tab} onChange={setTab} options={[["stock", t("Material"), all.length], ["recipes", t("What each product uses"), recipes.data?.length ?? 0], ["goods", t("Finished goods"), goods.data?.filter((p) => p.track).length ?? 0], ["orders", t("Supplier orders"), orders.data?.filter((o) => o.status === "ordered").length ?? 0]]} /></div>
-        {tab === "stock" && <div className={`${card} overflow-x-auto`}>{all.length ? <table className="w-full text-left"><thead className="text-sm text-ink-soft"><tr>{["Material", "In store", "Open orders need", "Coming", "To buy"].map((h, i) => <th key={h} className={`px-4 py-3 font-medium ${i === 2 || i === 3 ? "hidden text-right sm:table-cell" : i ? "text-right" : "sm:pl-5"}`}>{t(h)}</th>)}</tr></thead>
-          <tbody className="divide-y divide-line border-t border-line">{all.map((m) => <tr key={m.id} className="hover:bg-cloth">
-            <td className="px-4 py-2 sm:pl-5"><button type="button" onClick={() => setOpen(m)} className="min-h-11 text-left"><strong className="block font-semibold underline-offset-4 hover:underline">{m.name}</strong><span className="text-ink-soft">{m.supplier}</span></button></td>
-            <td className={`type-data px-4 text-right font-semibold ${m.have < 0 ? "text-block" : ""}`}>{n(m.have)} {m.unit}</td><td className="type-data hidden px-4 text-right sm:table-cell">{n(m.need)}</td><td className="type-data hidden px-4 text-right sm:table-cell">{n(m.coming)}</td>
-            <td className="px-4 text-right">{short(m) ? <Pill tone="bad">{n(short(m))} {m.unit}</Pill> : <span className="text-ok">{t("Enough")}</span>}</td></tr>)}</tbody></table> : <Empty>{t("Add your raw material first. Then set what each product uses, and the app shows what to buy.")}</Empty>}</div>}
-        {tab === "recipes" && <Ready from={recipes}>{(list) => <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-line">{list.map((r) => <li key={r.id} className="flex items-center gap-4 px-4 py-3 sm:px-5"><span className="min-w-0 flex-1"><strong className="block font-semibold">{r.name}</strong><span className="block text-ink-soft">{r.parts.map((p) => { const m = all.find((x) => x.id === p.material_id); return m && `${n(p.qty)} ${m.unit} ${m.name}`; }).filter(Boolean).join(", ") || t("Not set. Its orders don't count as needed.")}</span></span><button type="button" disabled={!all.length} className={quiet} onClick={() => setRecipe(r)}>{t("Edit")}</button></li>)}</ul> : <Empty>{t("No machines or parts yet.")}</Empty>}</div>}</Ready>}
-        {tab === "goods" && <Ready from={goods}>{(list) => <div className="space-y-3"><p className="text-ink-soft">{t("Count the products you keep ready to sell. A direct sale or a load takes them out, and a finished job card for stock puts them in.")}</p><div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-line">{list.map((p) => <li key={p.id} className="flex items-center gap-4 px-4 py-3 sm:px-5"><span className="min-w-0 flex-1"><strong className="block font-semibold">{p.name}</strong><span className="text-ink-soft">{p.making ? t("{n} being made", { n: n(p.making) }) : !p.track && t("Not counted")}</span></span>{p.track && <span className={`type-data text-lg font-semibold ${p.have < 0 ? "text-block" : ""}`}>{n(p.have)} {t(p.unit)}</span>}<button type="button" className={p.track ? quiet : soft} onClick={() => setCounting(p)}>{t(p.track ? "Count" : "Start counting")}</button></li>)}</ul> : <Empty>{t("No machines or parts yet.")}</Empty>}</div></div>}</Ready>}
-        {tab === "orders" && <Ready from={orders}>{(list) => <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-line">{list.map((o) => <SupplierRow key={o.id} o={o} refresh={refresh} />)}</ul> : <Empty>{t("No orders to suppliers yet.")}</Empty>}</div>}</Ready>}
-      </div>}</Ready>
+      <PageHead title={t("Stock")}>
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchField value={search} onChange={setSearch} label={t("Search stock")} placeholder={t("Material or supplier")} />
+          <button type="button" className={quiet} onClick={() => setDialog("add")}><Plus size={20} weight="bold" aria-hidden="true" />{t("Add material")}</button>
+          <button type="button" disabled={!stock.data?.length} className={primary} onClick={() => setDialog("order")}>{t("Order from supplier")}</button>
+        </div>
+      </PageHead>
+      <Ready from={stock}>{(all) => {
+        const toBuy = all.filter((m) => short(m) > 0).length;
+        const incoming = all.filter((m) => m.coming > 0).length;
+        const openOrders = orders.data?.filter((o) => o.status === "ordered").length ?? 0;
+        const materials = all.filter((m) => !q || `${m.name} ${m.supplier}`.toLowerCase().includes(q));
+        return <div className="max-w-[88rem] space-y-5 p-4 lg:p-6">
+          <Figures items={[
+            [t("Materials"), String(all.length)],
+            [t("To buy"), String(toBuy), toBuy > 0],
+            [t("On the way"), String(incoming)],
+            [t("Supplier orders"), String(openOrders)],
+          ]} />
+          <div className="overflow-x-auto"><Tabs value={tab} onChange={setTab} options={[["stock", t("Material"), all.length], ["recipes", t("What each product uses"), recipes.data?.length ?? 0], ["goods", t("Finished goods"), goods.data?.filter((p) => p.track).length ?? 0], ["orders", t("Supplier orders"), openOrders]]} /></div>
+          {tab === "stock" && <div className={`${card} overflow-x-auto`}>{materials.length ? <table className="w-full text-left"><thead className="bg-cloth/45 text-sm text-ink-soft"><tr>{["Material", "In store", "Open orders need", "Coming", "To buy"].map((h, i) => <th key={h} className={`px-4 py-3 font-medium ${i === 2 || i === 3 ? "hidden text-right sm:table-cell" : i ? "text-right" : "sm:pl-5"}`}>{t(h)}</th>)}</tr></thead>
+            <tbody className="divide-y divide-line border-t border-line">{materials.map((m) => <tr key={m.id} className="transition-colors duration-150 hover:bg-cloth/70">
+              <td className="px-4 py-2.5 sm:pl-5"><button type="button" onClick={() => setOpen(m)} className="min-h-11 text-left"><strong className="block font-semibold text-ink underline-offset-4 hover:underline">{m.name}</strong><span className="text-[0.9375rem] text-ink-soft">{m.supplier}</span></button></td>
+              <td className={`type-data px-4 text-right font-semibold ${m.have < 0 ? "text-block" : ""}`}>{n(m.have)} {m.unit}</td><td className="type-data hidden px-4 text-right sm:table-cell">{n(m.need)}</td><td className="type-data hidden px-4 text-right sm:table-cell">{n(m.coming)}</td>
+              <td className="px-4 text-right">{short(m) ? <Pill tone="bad">{n(short(m))} {m.unit}</Pill> : <span className="font-medium text-ok">{t("Enough")}</span>}</td></tr>)}</tbody></table> : <Empty>{q ? <span className="space-y-2"><span className="block">{t("No materials match that search.")}</span><button type="button" onClick={() => setSearch("")} className="font-semibold text-thread hover:underline">{t("Clear search")}</button></span> : t("Add your raw material first. Then set what each product uses, and the app shows what to buy.")}</Empty>}</div>}
+          {tab === "recipes" && <Ready from={recipes}>{(list) => <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-line">{list.map((r) => <li key={r.id} className="flex items-center gap-4 px-4 py-3 sm:px-5"><span className="min-w-0 flex-1"><strong className="block font-semibold">{r.name}</strong><span className="block text-ink-soft">{r.parts.map((p) => { const m = all.find((x) => x.id === p.material_id); return m && `${n(p.qty)} ${m.unit} ${m.name}`; }).filter(Boolean).join(", ") || t("Not set. Its orders don't count as needed.")}</span></span><button type="button" disabled={!all.length} className={quiet} onClick={() => setRecipe(r)}>{t("Edit")}</button></li>)}</ul> : <Empty>{t("No machines or parts yet.")}</Empty>}</div>}</Ready>}
+          {tab === "goods" && <Ready from={goods}>{(list) => <div className="space-y-3"><p className="text-ink-soft">{t("Count the products you keep ready to sell. A direct sale or a load takes them out, and a finished job card for stock puts them in.")}</p><div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-line">{list.map((p) => <li key={p.id} className="flex items-center gap-4 px-4 py-3 sm:px-5"><span className="min-w-0 flex-1"><strong className="block font-semibold">{p.name}</strong><span className="text-ink-soft">{p.making ? t("{n} being made", { n: n(p.making) }) : !p.track && t("Not counted")}</span></span>{p.track && <span className={`type-data text-lg font-semibold ${p.have < 0 ? "text-block" : ""}`}>{n(p.have)} {t(p.unit)}</span>}<button type="button" className={p.track ? quiet : soft} onClick={() => setCounting(p)}>{t(p.track ? "Count" : "Start counting")}</button></li>)}</ul> : <Empty>{t("No machines or parts yet.")}</Empty>}</div></div>}</Ready>}
+          {tab === "orders" && <Ready from={orders}>{(list) => <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-line">{list.map((o) => <SupplierRow key={o.id} o={o} refresh={refresh} />)}</ul> : <Empty>{t("No orders to suppliers yet.")}</Empty>}</div>}</Ready>}
+        </div>;
+      }}</Ready>
       {counting && <Dialog title={counting.name} onClose={() => setCounting(undefined)}><Saver submit={t("Save")} after={() => { setCounting(undefined); goods.mutate(); }} save={(v) => api(`stock/products/${counting.id}/count`, "POST", { qty: number(v.qty), about: v.about })}><Field label={`${t("Ready to sell now")} (${t(counting.unit)})`}><input name="qty" required autoFocus {...decimal} defaultValue={Math.max(0, counting.have)} className={field} /></Field><Field label={t("Note")}><input name="about" maxLength={200} className={field} /></Field></Saver>
         {counting.track && <button type="button" className={`${quiet} mt-4`} onClick={() => act(() => api(`stock/products/${counting.id}/count`, "POST", { qty: null }).then(() => { setCounting(undefined); goods.mutate(); }), "Saved", t)}>{t("Stop counting this product")}</button>}</Dialog>}
       {dialog === "add" && <Dialog title={t("Add material")} onClose={() => setDialog(null)}><AddMaterial onDone={() => { setDialog(null); refresh(); }} /></Dialog>}
@@ -95,7 +116,7 @@ function MaterialDialog({ m, refresh, onClose }: { m: Material; refresh: () => v
       </Saver>
       <details className="mt-6 border-t border-line pt-3"><summary className="min-h-11 cursor-pointer py-2 font-medium">{t("Edit this material")}</summary>
         <Saver submit={t("Save")} after={() => { refresh(); onClose(); }} save={(v) => api(`stock/materials/${m.id}`, "PATCH", toMaterial(v))}><MaterialFields m={m} /></Saver>
-        <button type="button" className={`${quiet} mt-3 text-block`} onClick={() => { if (window.confirm(t("Remove {name} from stock?", { name: m.name }))) act(() => api(`stock/materials/${m.id}`, "PATCH", { active: false }).then(() => { refresh(); onClose(); }), "Removed", t); }}>{t("Remove")}</button></details>
+        <button type="button" className={`${quiet} mt-3 text-block`} onClick={async () => { if (await ask(t("Remove {name} from stock?", { name: m.name }), t("Remove"))) act(() => api(`stock/materials/${m.id}`, "PATCH", { active: false }).then(() => { refresh(); onClose(); }), "Removed", t); }}>{t("Remove")}</button></details>
       <h3 className="mt-6 font-semibold">{t("What happened")}</h3>
       <Ready from={moves}>{(list) => <ul className="mt-2 divide-y divide-line">{list.map((x) => <li key={x.id} className="flex justify-between gap-3 py-2"><span><span className="font-medium">{t(reasons[x.why])}</span><span className="block text-ink-soft">{[x.about, x.by, when(x.at)].filter(Boolean).join(", ")}</span></span><span className={`type-data font-semibold ${x.qty < 0 ? "text-block" : "text-ok"}`}>{x.qty > 0 && "+"}{n(x.qty)}</span></li>)}</ul>}</Ready>
     </Dialog>
@@ -155,8 +176,8 @@ function SupplierRow({ o, refresh }: { o: SupplierOrder; refresh: () => void }) 
       <p className="mt-2">{o.lines.map((l) => `${l.name}: ${n(l.qty)} ${l.unit}`).join(", ")}</p>
       {o.status === "ordered" && <div className="mt-3 flex flex-wrap gap-2">
         {o.phone && <a href={`https://wa.me/${o.phone}?text=${encodeURIComponent(letter(o, t))}`} target="_blank" rel="noreferrer" className={soft}><WhatsappLogo size={20} aria-hidden="true" />{t("Open in WhatsApp")}</a>}
-        <button type="button" className={quiet} onClick={() => { if (window.confirm(t("Did everything in this order arrive? It is added to stock."))) close("received", "Added to stock"); }}>{t("Material arrived")}</button>
-        <button type="button" className={quiet} onClick={() => { if (window.confirm(t("Cancel this order?"))) close("cancelled", "Order cancelled"); }}>{t("Cancel order")}</button></div>}
+        <button type="button" className={quiet} onClick={async () => { if (await ask(t("Did everything in this order arrive? It is added to stock."), t("Material arrived"), true)) close("received", "Added to stock"); }}>{t("Material arrived")}</button>
+        <button type="button" className={quiet} onClick={async () => { if (await ask(t("Cancel this order?"), t("Cancel order"))) close("cancelled", "Order cancelled"); }}>{t("Cancel order")}</button></div>}
     </li>
   );
 }

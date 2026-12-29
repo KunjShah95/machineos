@@ -5,6 +5,7 @@ import { activities, fieldNames, type Activity } from "@/lib/activity";
 import { api, customerStages, roles, useApi, useMe, when, type Member } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
 import { rupees } from "@/lib/money";
+import { card, Empty } from "../business/bits";
 import { field, Loading, PageHead, Problem, quiet } from "./parts";
 
 export function ActivityLog() {
@@ -33,11 +34,11 @@ export function ActivityLog() {
       <p className="text-ink-soft">{t("Who changed what. Nobody can edit or delete this list.")}</p>
       <select aria-label={t("Person")} value={person} onChange={(e) => { setPerson(e.target.value); setMore({ rows: [] }); }} className={`${field} max-w-xs`}><option value="">{t("Everyone")}</option>{team?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
       <Problem>{(first.error || more.error) && t(first.error?.message ?? more.error ?? "")}</Problem>
-      {!first.data ? !first.error && <Loading /> : rows.length ? <ul className="divide-y divide-line rounded-2xl border border-line bg-paper px-5">{rows.map((a) => (
+      {!first.data ? !first.error && <Loading /> : rows.length ? <ul className={`${card} divide-y divide-line px-4 sm:px-5`}>{rows.map((a) => (
         <li key={a.id} className="flex flex-wrap justify-between gap-x-4 py-3">
           <span className="min-w-0"><strong className="font-semibold">{a.action === "support/open" ? a.subject : a.who}</strong> {t(activities[a.action]?.[0] ?? a.action)}{a.subject && a.action !== "support/open" && <>: <span className="font-medium">{a.subject}</span></>}<span className="block break-words text-ink-soft">{detail(a)}</span></span>
           <time dateTime={a.at} className="type-data text-ink-soft">{when(a.at)}</time>
-        </li>))}</ul> : <p className="text-lg text-ink-soft">{t("Nothing here yet.")}</p>}
+        </li>))}</ul> : <div className={card}><Empty>{t("Nothing here yet.")}</Empty></div>}
       {rows.length >= 50 && !more.end && <button type="button" onClick={older} className={quiet}>{t("Show older")}</button>}
     </div>
   </>;

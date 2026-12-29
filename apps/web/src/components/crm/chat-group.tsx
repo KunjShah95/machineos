@@ -5,6 +5,7 @@ import { SignOut, UserMinus, UserPlus, UsersThree } from "@phosphor-icons/react"
 import { api, roles, useApi, useMe, type FileRef, type Member, type TeamThread } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
 import { Attachment, Avatar, Dialog, Field, field, Loading, primary, Problem, quiet, Saver } from "./parts";
+import { ask } from "./confirm";
 
 function Person({ name, about }: { name: string; about: string }) {
   return <span className="flex min-w-0 flex-1 items-center gap-3 text-left"><Avatar name={name} /><span className="min-w-0"><strong className="block truncate text-lg font-semibold">{name}</strong><span className="block truncate text-ink-soft">{about}</span></span></span>;
@@ -93,13 +94,13 @@ export function GroupInfo({ thread, me, onChange, onClose, onLeft }: { thread: T
           {members.map((m) => (
             <li key={m.id} className="flex min-h-14 items-center gap-3 py-2">
               <Person name={m.id === me ? t("You") : m.name} about={[t(roles[m.role]), m.admin && t("Group admin"), !m.active && t("Deactivated")].filter(Boolean).join(", ")} />
-              {chat.admin && m.id !== me && <button type="button" disabled={state.busy} aria-label={t("Remove {name}", { name: m.name })} title={t("Remove {name}", { name: m.name })} onClick={async () => { if (window.confirm(t("Remove {name} from this group?", { name: m.name })) && (await act("remove", { user_id: m.id }))) onChange(); }} className="grid size-11 place-items-center text-ink-soft hover:text-block"><UserMinus size={20} /></button>}
+              {chat.admin && m.id !== me && <button type="button" disabled={state.busy} aria-label={t("Remove {name}", { name: m.name })} title={t("Remove {name}", { name: m.name })} onClick={async () => { if (await ask(t("Remove {name} from this group?", { name: m.name }), t("Remove")) && (await act("remove", { user_id: m.id }))) onChange(); }} className="grid size-11 place-items-center text-ink-soft hover:text-block"><UserMinus size={20} /></button>}
             </li>
           ))}
         </ul>
       </section>
       {!!files?.length && <section className="mt-6"><h3 className="text-lg font-semibold">{t("Shared files")}</h3><ul className="mt-2 grid gap-2 sm:grid-cols-2">{files.map((f) => <li key={f.id} className="min-w-0"><Attachment file={f} /></li>)}</ul></section>}
-      <button type="button" disabled={state.busy} onClick={async () => { if (window.confirm(t("Leave {name}? You won't see its messages any more.", { name: chat.name })) && (await act("leave"))) onLeft(); }} className={`${quiet} mt-6 text-block`}><SignOut size={20} aria-hidden="true" />{t("Leave group")}</button>
+      <button type="button" disabled={state.busy} onClick={async () => { if (await ask(t("Leave {name}? You won't see its messages any more.", { name: chat.name }), t("Leave group")) && (await act("leave"))) onLeft(); }} className={`${quiet} mt-6 text-block`}><SignOut size={20} aria-hidden="true" />{t("Leave group")}</button>
     </Dialog>
   );
 }

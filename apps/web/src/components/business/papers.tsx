@@ -10,6 +10,7 @@ import { Dialog, Field, field, Problem, quiet, Saver, soft } from "../crm/parts"
 import { amount, Pill, Ready, today, type Credit, type Invoice } from "./bits";
 import { PdfLink } from "./documents";
 import { TravelFields } from "./load";
+import { ask } from "../crm/confirm";
 
 export const decimal = { inputMode: "decimal", pattern: "[0-9,]+(\\.[0-9]{1,3})?" } as const;
 export const money = { inputMode: "decimal", pattern: "[0-9,]+(\\.[0-9]{1,2})?" } as const;
@@ -96,7 +97,7 @@ export function CreditList({ i, onSend, changed }: { i: Invoice; onSend: (c: Cre
   return <Ready from={list}>{(rows) => rows.length ? <section className="mt-6"><h3 className="mb-1 font-semibold">{t("Credit notes")}</h3><ul className="divide-y divide-line">{rows.map((c) => {
     const can = c.cancelled_at ? 0 : Math.min(owed, c.total - c.refunded);
     return <li key={c.id} className="py-2"><div className="flex flex-wrap items-center gap-x-3"><span className={`flex-1 ${c.cancelled_at ? "text-ink-soft line-through" : ""}`}>{c.number}, {dueDay(c.issued_on)}<span className="block text-ink-soft">{c.reason}</span></span><span className={amount}>{rupees(c.total)}</span>{c.cancelled_at ? <Pill tone="plain">{t("Cancelled")}</Pill> : <><a href={`/api/credits/${c.id}/pdf`} target="_blank" rel="noopener" className={link}>PDF</a><button type="button" className={link} onClick={() => onSend(c)}>{t("Send")}</button>
-      {c.refunded === 0 && <button type="button" className={`${link} text-block!`} onClick={() => { if (window.confirm(t("Cancel this credit note?"))) api(`credits/${c.id}/cancel`, "POST").then(after, (e) => setError(e.message)); }}>{t("Cancel")}</button>}</>}</div>
+      {c.refunded === 0 && <button type="button" className={`${link} text-block!`} onClick={async () => { if (await ask(t("Cancel this credit note?"), t("Cancel credit note"))) api(`credits/${c.id}/cancel`, "POST").then(after, (e) => setError(e.message)); }}>{t("Cancel")}</button>}</>}</div>
       {c.refunded > 0 && <p className="text-ink-soft">{t("Paid back {amount} by {how}", { amount: rupees(c.refunded), how: t(c.refund_method) })}</p>}
       {can > 0 && (paying === c.id ? <Saver submit={t("Save")} after={after} save={(v) => api(`credits/${c.id}/refund`, "POST", { amount: toPaise(v.amount), on: v.on, method: v.method })}><div className="grid gap-4 sm:grid-cols-3"><Field label={t("Paid back (₹)")}><input name="amount" required {...money} defaultValue={can / 100} className={field} /></Field><Field label={t("Paid on")}><input name="on" type="date" required defaultValue={today()} max={today()} className={field} /></Field><Field label={t("How")}><select name="method" className={field}>{payMethods.map((m) => <option key={m} value={m}>{t(m)}</option>)}</select></Field></div></Saver>
         : <button type="button" className={`${quiet} mt-1`} onClick={() => setPaying(c.id)}>{t("You owe the customer {amount}. Record paying it back", { amount: rupees(can) })}</button>)}</li>;

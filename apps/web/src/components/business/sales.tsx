@@ -38,11 +38,11 @@ function List() {
     <Ready from={list}>{(all) => {
       const live = all.filter((s) => s.status !== "lost"), now = today(), sum = (rows: Sale[]) => rupees(rows.reduce((n, s) => n + s.total - s.credited, 0));
       const groups: Record<string, Sale[]> = { all, unpaid: live.filter((s) => left(s) > 0), send: live.filter((s) => s.stage && s.stage !== "dispatched" && s.stage !== "installed") }, rows = groups[show], picked = all.find((s) => s.id === open);
-      return <div className="mx-auto max-w-5xl space-y-4 p-4 lg:p-6">
+      return <div className="max-w-[88rem] space-y-5 p-4 lg:p-6">
         <Figures items={[[t("Sold today"), sum(live.filter((s) => day(s.created_at) === now))], [t("Sold this month"), sum(live.filter((s) => day(s.created_at).startsWith(now.slice(0, 7))))], [t("Still to collect"), rupees(live.reduce((n, s) => n + left(s), 0))], [t("To deliver"), String(groups.send.length)]]} />
         <div className="overflow-x-auto"><Tabs value={show} onChange={setShow} options={[["all", t("All"), all.length], ["unpaid", t("Not paid"), groups.unpaid.length], ["send", t("To deliver"), groups.send.length]]} /></div>
         <div className={`${card} overflow-hidden`}>{rows.length ? <ul className="divide-y divide-line">{rows.map((s) => (
-          <li key={s.id}><button type="button" onClick={() => setOpen(s.id)} className="flex min-h-18 w-full items-center gap-4 px-4 py-3 text-left hover:bg-cloth sm:px-5"><span className="min-w-0 flex-1"><strong className="block truncate font-semibold">{s.customer}</strong><span className="block truncate text-ink-soft">{[t(s.channel), s.channel_ref || s.number, dayOf(s.created_at), what(s)].join(", ")}</span></span>
+          <li key={s.id}><button type="button" onClick={() => setOpen(s.id)} className="flex min-h-18 w-full items-center gap-4 px-4 py-3 text-left transition-colors duration-150 hover:bg-cloth/70 active:bg-cloth sm:px-5"><span className="min-w-0 flex-1"><strong className="block truncate font-semibold text-ink">{s.customer}</strong><span className="block truncate text-[0.9375rem] text-ink-soft">{[t(s.channel), s.channel_ref || s.number, dayOf(s.created_at), what(s)].join(", ")}</span></span>
             <span className="flex flex-col items-end gap-1"><span className={amount}>{rupees(s.total)}</span>{s.status === "lost" ? <Pill tone="plain">{t("Cancelled")}</Pill> : left(s) ? <Pill tone="wait">{t(s.paid ? "Part paid" : "Not paid")}</Pill> : <Pill tone="ok">{t("Paid")}</Pill>}</span></button></li>))}</ul> : <Empty>{t(all.length ? "Nothing here." : "Sell over the counter, by phone or online. One form makes the sale, the invoice and the payment.")}</Empty>}</div>
         {picked && <SaleDialog s={picked} stage={picked.stage && stageNames[picked.stage][lang]} changed={() => list.mutate()} onClose={() => setOpen(undefined)} />}
       </div>;
@@ -123,7 +123,7 @@ function NewSale() {
   return (
     <form onSubmit={save}>
       <PageHead title={t("New sale")}><Link href="/sales" transitionTypes={["nav-back"]} className={quiet}><ArrowLeft size={20} aria-hidden="true" />{t("Direct sales")}</Link></PageHead>
-      <div className="mx-auto grid max-w-5xl items-start gap-5 p-4 lg:grid-cols-[1fr_21rem] lg:p-6">
+      <div className="grid max-w-5xl items-start gap-5 p-4 lg:grid-cols-[1fr_21rem] lg:p-6">
         <div className="space-y-5">
           <section className={`${card} space-y-4 p-4 sm:p-5`}><h2 className="text-xl font-semibold">{t("What are they buying?")}</h2>
             {products && products.length > 0 && <ul className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">{products.map((p) => { const n = rows.filter((r) => r.product_id === p.id).reduce((s, r) => s + num(r.qty), 0); return <li key={p.id}><button type="button" onClick={() => tap(p)} className={`h-full w-full rounded-2xl border p-3 text-left hover:border-thread ${n ? "border-thread bg-thread-tint" : "border-line bg-white"}`}><strong className="line-clamp-2 font-semibold">{p.name}</strong><span className="mt-1 flex items-center justify-between gap-2"><span className="type-data text-ink-soft">{rupees(withGst(p))}</span>{n > 0 && <span className="type-data min-w-7 rounded-full bg-thread px-1.5 text-center font-semibold text-white">{n}</span>}</span></button></li>; })}</ul>}

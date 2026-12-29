@@ -10,25 +10,37 @@ import { useLang, useT } from "@/lib/i18n";
 import { drafts, useKeptScroll } from "@/lib/keep";
 import { useStored } from "@/lib/stored";
 import { FindDialog } from "../business/factory";
-import { Dialog, field, primary, Problem } from "./parts";
+import { Dialog, Problem } from "./parts";
+import { Confirmer } from "./confirm";
 import { LanguagePicker } from "./language";
 import { NoticePopups } from "./notices";
 import { SupportBar } from "./help";
-import { Profile, SearchButton, Shortcuts, TrackVisits, WhatsAppLine } from "./side";
+import { Profile, SearchButton, Shortcuts, TrackVisits } from "./side";
 import { Toaster } from "./toast";
 
-/** Menu in order. The server enforces roles; this only keeps the menu to what works for each one. */
+/** Menu grouped by daily workflow. The server enforces roles; this only keeps the menu to what works for each one. */
 const everyone: Role[] = ["admin", "sales", "service", "marketing", "accounts"];
 const admins: Role[] = ["admin"];
-const menu = [
-  ["/dashboard", "Today", House, everyone], ["/inbox", "Chats", ChatsCircle, everyone], ["/tasks", "Tasks", Kanban, everyone],
-  ["/customers", "Customers", AddressBook, ["admin", "sales", "service"] as Role[]],
-  ["/money", "Money", CurrencyInr, ["admin", "accounts"] as Role[]], ["/quotes", "Quotations", FileText, ["admin", "sales", "accounts"] as Role[]], ["/sales", "Direct sales", Storefront, ["admin", "sales", "accounts"] as Role[]], ["/reminders", "Reminders", BellRinging, ["admin", "sales", "accounts"] as Role[]],
-  ["/orders", "Orders", Factory, ["admin", "sales", "service", "accounts"] as Role[]], ["/factory", "Factory", QrCode, ["admin", "sales", "service", "accounts"] as Role[]], ["/stock", "Stock", Package, ["admin", "accounts"] as Role[]], ["/machines", "Machines", Wrench, ["admin", "sales", "service"] as Role[]],
-  ["/attendance", "Attendance", CalendarCheck, ["admin", "accounts"] as Role[]],
-  ["/marketing", "Marketing", Megaphone, ["admin", "marketing"] as Role[]],
-  ["/team", "Team", UsersThree, admins], ["/settings", "Settings", GearSix, everyone],
-] as const;
+type NavItem = readonly [href: string, label: string, icon: typeof House, roles: readonly Role[], group: string];
+const menu: readonly NavItem[] = [
+  ["/dashboard", "Today", House, everyone, ""],
+  ["/inbox", "Chats", ChatsCircle, everyone, ""],
+  ["/tasks", "Tasks", Kanban, everyone, ""],
+  ["/customers", "Customers", AddressBook, ["admin", "sales", "service"], "Sales"],
+  ["/quotes", "Quotations", FileText, ["admin", "sales", "accounts"], "Sales"],
+  ["/sales", "Direct sales", Storefront, ["admin", "sales", "accounts"], "Sales"],
+  ["/reminders", "Reminders", BellRinging, ["admin", "sales", "accounts"], "Sales"],
+  ["/orders", "Orders", Factory, ["admin", "sales", "service", "accounts"], "Operations"],
+  ["/factory", "Factory", QrCode, ["admin", "sales", "service", "accounts"], "Operations"],
+  ["/stock", "Stock", Package, ["admin", "accounts"], "Operations"],
+  ["/machines", "Machines", Wrench, ["admin", "sales", "service"], "Operations"],
+  ["/money", "Money", CurrencyInr, ["admin", "accounts"], "Business"],
+  ["/attendance", "Attendance", CalendarCheck, ["admin", "accounts"], "Business"],
+  ["/marketing", "Marketing", Megaphone, ["admin", "marketing"], "Business"],
+  ["/team", "Team", UsersThree, admins, "Business"],
+  ["/settings", "Settings", GearSix, everyone, "Business"],
+];
+const groupOrder = ["", "Sales", "Operations", "Business"] as const;
 /** Menu entries that belong to a part a company can switch off. */
 const partFor: Record<string, Part> = { "/money": "money", "/quotes": "quotes", "/reminders": "reminders", "/attendance": "attendance", "/marketing": "marketing", "/orders": "orders", "/factory": "orders", "/sales": "money", "/stock": "stock", "/machines": "service" };
 
@@ -47,8 +59,16 @@ export function ViewSwitcher() {
   const { view, canSwitch, setView } = useView();
   if (!canSwitch || !view) return null;
   return (
-    <label className="block"><span className="mb-1 block text-sm font-medium text-ink-soft">{t("Show screens for")}</span>
-      <select value={view} onChange={(e) => { setView(e.target.value as Role); router.push("/dashboard"); }} className={field}>{me && viewable(me).map((k) => <option key={k} value={k}>{t(roles[k])}</option>)}</select>
+    <label className="block">
+      <span className="sr-only">{t("Show screens for")}</span>
+      <select
+        value={view}
+        aria-label={t("Show screens for")}
+        onChange={(e) => { setView(e.target.value as Role); router.push("/dashboard"); }}
+        className="h-8 w-full rounded-lg border border-line bg-paper px-2.5 text-xs font-medium text-ink-soft transition-colors hover:text-ink focus:border-thread focus:outline-2 focus:outline-offset-0 focus:outline-thread"
+      >
+        {me && viewable(me).map((k) => <option key={k} value={k}>{t("View")}: {t(roles[k])}</option>)}
+      </select>
     </label>
   );
 }
@@ -72,40 +92,52 @@ export function Shell({ children }: { children: ReactNode }) {
   const [scrollRef, onScroll] = useKeptScroll<HTMLElement>(path, null);
   useEffect(() => { document.documentElement.lang = lang === "en" ? "en-IN" : lang; }, [lang]);
 
-  const tab = ([href, label, Icon]: (typeof menu)[number], i: number, style: string, size: number, bare = false) => (
+  const tab = ([href, label, Icon]: NavItem, i: number, style: string, size: number, bare = false) => (
     <Link key={href} href={href} transitionTypes={[i < at ? "nav-back" : "nav-forward"]} aria-current={i === at ? "page" : undefined} aria-label={bare ? t(label) : undefined} title={bare ? t(label) : undefined} className={style}>
-      <span className="relative"><Icon size={size} weight={i === at ? "fill" : "regular"} className={i === at ? "text-thread" : ""} aria-hidden="true" />{(size > 22 || bare) && badges[href] > 0 && <span className="type-data absolute -top-1.5 -right-3 min-w-5 rounded-full bg-thread px-1 text-center text-xs leading-5 font-semibold text-white">{badges[href]}</span>}</span>{!bare && t(label)}
-      {size <= 22 && !bare && badges[href] > 0 && <span className="type-data ml-auto min-w-6 rounded-full bg-cloth-deep px-1.5 text-center font-semibold text-ink-soft">{badges[href]}</span>}
+      <span className="relative shrink-0">
+        <Icon size={size} weight={i === at ? "fill" : "regular"} className={i === at ? "text-thread" : "text-ink-soft/85"} aria-hidden="true" />
+        {(size > 20 || bare) && badges[href] > 0 && <span className="type-data absolute -top-1.5 -right-2 min-w-4 rounded-full bg-thread px-1 text-center text-[10px] leading-4 font-semibold text-white">{badges[href]}</span>}
+      </span>
+      {!bare && <span className="truncate">{t(label)}</span>}
+      {size <= 20 && !bare && badges[href] > 0 && <span className="type-data ml-auto min-w-5 rounded-full bg-thread-tint px-1.5 text-center text-xs leading-5 font-semibold text-thread-deep">{badges[href]}</span>}
     </Link>
   );
-  const side = "flex min-h-11 items-center gap-3 rounded-label px-3 text-[1.0625rem] font-medium text-ink-soft transition-colors hover:text-ink aria-[current=page]:bg-paper aria-[current=page]:text-ink aria-[current=page]:shadow-[0_1px_2px_rgb(18_22_31/0.08),0_0_0_1px_var(--color-line)]";
+  const side = "flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[0.875rem] font-medium text-ink-soft transition-[background-color,color,box-shadow] duration-150 hover:bg-cloth-deep/70 hover:text-ink aria-[current=page]:bg-paper aria-[current=page]:font-semibold aria-[current=page]:text-ink aria-[current=page]:shadow-[0_1px_2px_rgb(18_22_31/0.06),0_0_0_1px_var(--color-line)]";
   const foot = "type-data flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center text-base font-medium text-ink-soft aria-[current=page]:text-ink";
   const choice = "flex min-h-16 items-center gap-4 rounded-label border border-line bg-white px-5 text-xl font-semibold hover:bg-cloth";
+  const groups = groupOrder.map((g) => ({ name: g, items: links.filter((l) => l[4] === g) })).filter((g) => g.items.length > 0);
 
   return (
     <div className="crm group/shell flex h-dvh flex-col bg-cloth text-base lg:flex-row">
+      <a href="#main" className="sr-only z-50 rounded-label bg-ink text-white focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:px-4! focus:py-3!">{t("Skip to content")}</a>
       <Suspense fallback={null}><TrackVisits /></Suspense>
-      <aside style={{ viewTransitionName: "app-side" }} className={`hidden shrink-0 flex-col p-3 lg:flex ${slim ? "w-19" : "w-64"}`}>
-        <div className={`flex items-center gap-2.5 ${slim ? "flex-col" : "pl-1"}`}>
-          <span aria-hidden="true" className="day-sheet grid size-10 shrink-0 place-items-center rounded-label text-lg font-bold text-white">{[...(me?.company ?? "M")][0]}</span>
-          {!slim && <p className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">{me?.company ?? "MachineOS"}</strong><span className="text-sm text-ink-soft">MachineOS</span></p>}
-          <button type="button" aria-expanded={!slim} aria-label={t(slim ? "Open sidebar" : "Close sidebar")} title={t(slim ? "Open sidebar" : "Close sidebar")} onClick={() => setSlim(!slim)} className="grid size-11 shrink-0 place-items-center rounded-label text-ink-soft hover:bg-cloth-deep hover:text-ink"><SidebarSimple size={21} /></button>
+      <aside style={{ viewTransitionName: "app-side" }} className={`hidden shrink-0 flex-col p-2.5 lg:flex ${slim ? "w-16" : "w-[232px]"}`}>
+        <div className={`flex items-center gap-2 ${slim ? "flex-col" : "pl-1"}`}>
+          <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-thread text-sm font-bold text-white">{[...(me?.company ?? "M")][0]}</span>
+          {!slim && <p className="min-w-0 flex-1 truncate text-[0.9rem] font-semibold tracking-tight text-ink">{me?.company ?? "MachineOS"}</p>}
+          <button type="button" aria-expanded={!slim} aria-label={t(slim ? "Open sidebar" : "Close sidebar")} title={t(slim ? "Open sidebar" : "Close sidebar")} onClick={() => setSlim(!slim)} className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-soft transition-colors hover:bg-cloth-deep hover:text-ink"><SidebarSimple size={18} /></button>
         </div>
-        {!slim && canSwitch && <div className="mt-3"><ViewSwitcher /></div>}
-        <div className="mt-3 grid gap-2">
-          <button type="button" aria-label={t("New")} title={slim ? t("New") : undefined} onClick={() => setAdding(true)} className={`${primary} ${slim ? "px-0!" : ""}`}><Plus size={20} weight="bold" aria-hidden="true" />{!slim && t("New")}</button>
+        <div className={`mt-2.5 flex gap-1.5 ${slim ? "flex-col" : ""}`}>
+          <button type="button" aria-label={t("New")} title={slim ? t("New") : undefined} onClick={() => setAdding(true)} className={`inline-flex h-8.5 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-thread text-[0.875rem] font-semibold text-white shadow-[0_1px_2px_rgb(18_22_31/0.16)] transition-[background-color,transform] duration-150 hover:bg-thread-deep active:scale-[0.98] ${slim ? "w-full px-0" : "px-3"}`}><Plus size={15} weight="bold" aria-hidden="true" />{!slim && t("New")}</button>
           <SearchButton slim={slim} />
         </div>
-        <div className="-mx-1 mt-4 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
-          <nav aria-label="Main" className="space-y-1">{links.map((l, i) => tab(l, i, `${side} ${slim ? "justify-center" : ""}`, 22, slim))}</nav>
-          <div className="mt-1 space-y-1">
-            {now && me?.role === "admin" && <WhatsAppLine connected={now.connected} slim={slim} />}
-            {me && <Profile me={me} slim={slim} onWiden={() => setSlim(false)} language={<LanguagePicker />} onSignOut={signOut} />}
-          </div>
+        {!slim && canSwitch && <div className="mt-2"><ViewSwitcher /></div>}
+        <nav aria-label="Main" className="-mx-1 mt-2.5 min-h-0 flex-1 space-y-2.5 overflow-y-auto px-1 pb-2">
+          {groups.map((g, gi) => (
+            <div key={g.name || "core"} className={gi > 0 && slim ? "border-t border-line/80 pt-2" : ""}>
+              {g.name && !slim && <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-[0.06em] text-ink-soft/75 uppercase">{t(g.name)}</p>}
+              <div className="space-y-0.5">{g.items.map((l) => tab(l, links.indexOf(l), `${side} ${slim ? "justify-center px-0" : ""}`, 18, slim))}</div>
+            </div>
+          ))}
           <Shortcuts slim={slim} />
-        </div>
+        </nav>
+        {me && (
+          <div className="mt-1 shrink-0 border-t border-line/80 pt-2">
+            <Profile me={me} slim={slim} onWiden={() => setSlim(false)} language={<LanguagePicker />} onSignOut={signOut} />
+          </div>
+        )}
       </aside>
-      <main ref={scrollRef} onScroll={onScroll} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-[#fbfcfd] lg:my-2 lg:mr-2 lg:rounded-2xl lg:shadow-[0_0_0_1px_var(--color-line),0_1px_3px_rgb(18_22_31/0.06)]">
+      <main id="main" tabIndex={-1} ref={scrollRef} onScroll={onScroll} className="cloth-grid relative outline-none flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto lg:my-2 lg:mr-2 lg:rounded-2xl lg:shadow-[0_0_0_1px_var(--color-line),0_1px_3px_rgb(18_22_31/0.06)]">
         <SupportBar />
         {canSwitch && view && view !== "admin" && <div className="flex flex-wrap items-center justify-between gap-x-4 bg-thread-tint px-4 py-1 text-thread-deep max-md:group-has-data-[open-chat]/shell:hidden"><span className="font-medium">{t("You are using the {role} screens as an admin.", { role: t(roles[view]) })}</span><button type="button" onClick={() => { setView("admin"); router.push("/dashboard"); }} className="min-h-9 font-semibold underline">{t("Back to admin")}</button></div>}
         {error && !me && <div className="p-5"><Problem>{t(error.message)}</Problem></div>}
@@ -117,6 +149,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {links.slice(2, 4).map((l, i) => tab(l, i + 2, foot, 24))}
       </nav>
       <Toaster />
+      <Confirmer />
       <NoticePopups />
       {scanning && <FindDialog onClose={() => setScanning(false)} />}
       {adding && (

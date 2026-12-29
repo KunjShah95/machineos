@@ -22,7 +22,7 @@ export function Jobs({ data, refresh }: { data: Overview; refresh: () => void })
   return (
     <section aria-labelledby="jobs"><h2 id="jobs" className="mb-3 px-1 text-xl font-semibold">{t(canSwitch ? "Service jobs" : "Your jobs")}</h2>
       <ul className="space-y-3">{data.jobs.map((j, i) => (
-        <li key={j.id} className={`rounded-3xl border bg-paper p-4 sm:p-5 ${j.stage === "doing" ? "border-thread" : "border-line"}`}>
+        <li key={j.id} className={`rounded-2xl border bg-paper p-4 sm:p-5 ${j.stage === "doing" ? "border-thread" : "border-line"}`}>
           <div className="flex flex-wrap items-center gap-2">
             {j.due_on && <span className={`rounded-full px-2.5 py-0.5 font-medium ${j.due_on < data.today ? "bg-block-tint text-block" : j.due_on === data.today ? "bg-review-tint text-review" : "bg-cloth text-ink-soft"}`}>{j.due_on === data.today ? t("Today") : t(j.due_on < data.today ? "Late, {day}" : "Due {day}", { day: dueDay(j.due_on) })}</span>}
             {j.priority === "high" && <span className="rounded-full bg-review-tint px-2.5 py-0.5 font-medium text-review">{t("High priority")}</span>}
@@ -39,7 +39,7 @@ export function Jobs({ data, refresh }: { data: Overview; refresh: () => void })
             {j.machine_id && has("service") && <Link href={`/machines?m=${j.machine_id}`} transitionTypes={["nav-forward"]} className={quiet}><Wrench size={20} aria-hidden="true" />{t("Machine")}</Link>}
           </div>
         </li>))}
-        {!data.jobs.length && <li className="rounded-3xl border border-line bg-paper px-5 py-10 text-center text-lg text-ink-soft">{t(canSwitch ? "Jobs assigned to the service team will appear here." : "Jobs assigned to you will appear here.")}</li>}
+        {!data.jobs.length && <li className="rounded-2xl border border-line bg-paper px-5 py-10 text-center text-lg text-ink-soft">{t(canSwitch ? "Jobs assigned to the service team will appear here." : "Jobs assigned to you will appear here.")}</li>}
       </ul>
     </section>
   );

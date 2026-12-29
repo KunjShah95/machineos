@@ -16,6 +16,7 @@ import { drafts } from "@/lib/keep";
 import { InquiryDialog } from "./inquiry";
 import { PinButton } from "./side";
 import { Dialog, Field, field, Loading, primary, Problem, quiet, soft, StagePill } from "./parts";
+import { ask } from "./confirm";
 
 function Ticks({ m }: { m: Message }) {
   const Icon = m.status === "failed" ? WarningCircle : m.status === "queued" ? Clock : m.status === "sent" ? Check : Checks;
@@ -35,7 +36,7 @@ export function CustomerChat({ id, known }: { id: string; known?: Customer }) {
   if (error && !data) return <div data-open-chat className="flex-1 p-6"><Problem>{t(error.message)}</Problem></div>;
   if (!c || !me) return <div data-open-chat className="flex-1"><Loading /></div>;
   const closes = data?.window_closes_at;
-  const file = (f: File) => { if (window.confirm(t("Send {name} to {who}?", { name: f.name, who: c.name }))) chat.act(() => upload(`customers/${id}/files`, f)); };
+  const file = async (f: File) => { if (await ask(t("Send {name} to {who}?", { name: f.name, who: c.name }), t("Send"), true)) chat.act(() => upload(`customers/${id}/files`, f)); };
   const relist = () => { mutate(); refresh((k) => typeof k === "string" && (k.startsWith("customers?") || k.startsWith("overview"))); };
   const details = me.role === "service" ? <CustomerFacts customer={c} /> : <EditCustomer key={c.owner_id} customer={c} onSaved={relist} />;
 

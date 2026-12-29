@@ -12,7 +12,7 @@ import { toast } from "./toast";
 
 const forward = ["nav-forward"];
 const MAX_PINS = 5;
-const item = "flex min-h-11 items-center gap-3 rounded-label px-2 text-ink-soft hover:bg-cloth-deep hover:text-ink";
+const item = "flex h-8 items-center gap-2 rounded-lg px-2 text-[0.875rem] text-ink-soft transition-colors hover:bg-cloth-deep/70 hover:text-ink";
 type Visit = { kind: "c" | "t"; id: string };
 const hrefOf = (v: Visit) => (v.kind === "c" ? `/inbox?c=${v.id}` : `/tasks?t=${v.id}`);
 /** Only ids are stored. Names come from the server, so people see only customers they may still open. */
@@ -52,32 +52,17 @@ export function Shortcuts({ slim }: { slim?: boolean }) {
   const t = useT();
   const { data: me } = useApi<Me>("auth/me");
   const { data: customers } = useApi<Customer[]>("customers?q=", 15000);
-  const { data: tasks } = useApi<Task[]>("tasks", 15000);
   const [pins] = useStored<string[]>(pinsKey(me), []);
-  const [visits] = useStored<Visit[]>(visitsKey(me), []);
   const people = new Map(customers?.map((c) => [c.id, c]));
-  const work = new Map(tasks?.map((x) => [x.id, x]));
   const pinned = pins.flatMap((id) => people.get(id) ?? []);
-  const recent = visits.filter((v) => !pins.includes(v.id) && (v.kind === "c" ? people : work).has(v.id)).slice(0, 3);
-  const heading = "px-2 pb-1 text-sm font-medium text-ink-soft";
+  const heading = "mb-1 px-2.5 text-[11px] font-semibold tracking-[0.06em] text-ink-soft/75 uppercase";
 
-  if (slim) return pinned.length ? <ul className="mt-4 space-y-2 border-t border-line pt-4">{pinned.map((c) => <li key={c.id} className="flex justify-center"><Link href={`/inbox?c=${c.id}`} title={c.name} aria-label={c.name} transitionTypes={forward} className="rounded-full"><Avatar name={c.name} /></Link></li>)}</ul> : null;
+  if (!pinned.length) return null;
+  if (slim) return <ul className="mt-3 space-y-1.5 border-t border-line/80 pt-3">{pinned.map((c) => <li key={c.id} className="flex justify-center"><Link href={`/inbox?c=${c.id}`} title={c.name} aria-label={c.name} transitionTypes={forward} className="rounded-full"><Avatar name={c.name} small /></Link></li>)}</ul>;
   return (
-    <>
-      {pinned.length > 0 && (
-        <section className="mt-5"><h2 className={heading}>{t("Pinned")}</h2>
-          <ul>{pinned.map((c) => <li key={c.id}><Link href={`/inbox?c=${c.id}`} transitionTypes={forward} className={item}><Avatar name={c.name} small /><span className="truncate">{c.name}</span>{c.unread > 0 && <span aria-label={`${c.unread} unread`} className="type-data ml-auto min-w-6 rounded-full bg-thread px-1.5 text-center font-semibold text-white">{c.unread}</span>}</Link></li>)}</ul>
-        </section>
-      )}
-      {recent.length > 0 && (
-        <section className="mt-5"><h2 className={heading}>{t("Recent")}</h2>
-          <ul>{recent.map((v) => {
-            const name = v.kind === "c" ? people.get(v.id)!.name : work.get(v.id)!.title;
-            return <li key={v.id}><Link href={hrefOf(v)} transitionTypes={forward} className={item}>{v.kind === "c" ? <Avatar name={name} small /> : <span className="grid size-8 shrink-0 place-items-center rounded-full bg-cloth-deep"><Kanban size={17} aria-hidden="true" /></span>}<span className="truncate">{name}</span></Link></li>;
-          })}</ul>
-        </section>
-      )}
-    </>
+    <section className="mt-3"><h2 className={heading}>{t("Pinned")}</h2>
+      <ul className="space-y-0.5">{pinned.map((c) => <li key={c.id}><Link href={`/inbox?c=${c.id}`} transitionTypes={forward} className={item}><Avatar name={c.name} small /><span className="truncate">{c.name}</span>{c.unread > 0 && <span aria-label={`${c.unread} unread`} className="type-data ml-auto min-w-5 rounded-full bg-thread px-1 text-center text-xs leading-5 font-semibold text-white">{c.unread}</span>}</Link></li>)}</ul>
+    </section>
   );
 }
 
@@ -91,8 +76,8 @@ export function SearchButton({ slim }: { slim?: boolean }) {
   }, []);
   return (
     <>
-      <button type="button" aria-label={t("Search")} title={slim ? t("Search") : undefined} onClick={() => setOpen(true)} className={`flex min-h-11 items-center rounded-label border border-line bg-paper text-ink-soft hover:text-ink ${slim ? "justify-center" : "gap-2.5 px-3"}`}>
-        <MagnifyingGlass size={20} aria-hidden="true" />{!slim && <><span>{t("Search")}</span><kbd className="ml-auto font-sans text-sm">Ctrl K</kbd></>}
+      <button type="button" aria-label={t("Search")} title={slim ? t("Search") : undefined} onClick={() => setOpen(true)} className={`flex h-8.5 items-center rounded-lg border border-line bg-paper text-[0.875rem] text-ink-soft transition-colors hover:text-ink ${slim ? "w-full justify-center" : "min-w-0 flex-1 gap-2 px-2.5"}`}>
+        <MagnifyingGlass size={16} aria-hidden="true" />{!slim && <><span className="truncate">{t("Search")}</span><kbd className="ml-auto font-sans text-[11px] text-ink-soft/75">⌘K</kbd></>}
       </button>
       {open && <Dialog title={t("Search")} onClose={() => setOpen(false)}><Finder onDone={() => setOpen(false)} /></Dialog>}
     </>
@@ -126,22 +111,22 @@ function Finder({ onDone }: { onDone: () => void }) {
 export function WhatsAppLine({ connected, slim }: { connected: boolean; slim?: boolean }) {
   const t = useT();
   const text = t(connected ? "WhatsApp connected" : "WhatsApp not connected");
-  return <Link href="/settings?s=whatsapp" title={slim ? text : undefined} aria-label={text} transitionTypes={forward} className={`flex min-h-11 items-center gap-2.5 rounded-label px-3 text-sm hover:bg-cloth-deep ${slim ? "justify-center" : ""}`}><span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${connected ? "bg-ok" : "border-2 border-review"}`} />{!slim && text}</Link>;
+  return <Link href="/settings?s=whatsapp" title={slim ? text : undefined} aria-label={text} transitionTypes={forward} className={`flex h-8 items-center gap-2 rounded-lg px-2.5 text-[0.8125rem] text-ink-soft transition-colors hover:bg-cloth-deep/70 hover:text-ink ${slim ? "justify-center px-0" : ""}`}><span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${connected ? "bg-ok" : "border-2 border-review"}`} />{!slim && <span className="truncate">{text}</span>}</Link>;
 }
 
 /** Your account, opening in place inside the sidebar. When the sidebar is narrow, it widens first. */
 export function Profile({ me, slim, onWiden, language, onSignOut }: { me: Me; slim?: boolean; onWiden: () => void; language: React.ReactNode; onSignOut: () => void }) {
   const t = useT();
-  if (slim) return <button type="button" aria-label={me.name} title={me.name} onClick={onWiden} className="flex w-full justify-center rounded-label p-1.5 hover:bg-cloth-deep"><Avatar name={me.name} small /></button>;
+  if (slim) return <button type="button" aria-label={me.name} title={me.name} onClick={onWiden} className="flex w-full justify-center rounded-lg p-1 hover:bg-cloth-deep"><Avatar name={me.name} small /></button>;
   return (
-    <details onToggle={(e) => e.currentTarget.open && e.currentTarget.scrollIntoView({ block: "nearest" })} className="group/me rounded-label open:bg-paper open:shadow-[0_0_0_1px_var(--color-line)]">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-label px-2 py-1.5 hover:bg-cloth-deep [&::-webkit-details-marker]:hidden">
-        <Avatar name={me.name} small /><span className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">{me.name}</strong><span className="block truncate text-sm text-ink-soft">{t(me.role[0].toUpperCase() + me.role.slice(1))}</span></span>
-        <CaretDown size={18} className="text-ink-soft transition-transform group-open/me:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+    <details onToggle={(e) => e.currentTarget.open && e.currentTarget.scrollIntoView({ block: "nearest" })} className="group/me rounded-lg open:bg-paper open:shadow-[0_0_0_1px_var(--color-line)]">
+      <summary className="flex h-10 cursor-pointer list-none items-center gap-2.5 rounded-lg px-2 hover:bg-cloth-deep/70 [&::-webkit-details-marker]:hidden">
+        <Avatar name={me.name} small /><span className="min-w-0 flex-1 leading-tight"><strong className="block truncate text-[0.85rem] font-semibold">{me.name}</strong><span className="block truncate text-[0.75rem] text-ink-soft">{t(me.role[0].toUpperCase() + me.role.slice(1))}</span></span>
+        <CaretDown size={15} className="text-ink-soft transition-transform group-open/me:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
       </summary>
-      <div className="p-2 pt-1">
+      <div className="p-1.5 pt-1">
         {language}
-        <button type="button" onClick={onSignOut} className="mt-1 flex min-h-11 w-full items-center gap-2.5 rounded-label px-2 font-medium hover:bg-cloth"><SignOut size={20} aria-hidden="true" />{t("Sign out")}</button>
+        <button type="button" onClick={onSignOut} className="mt-1 flex h-9 w-full items-center gap-2 rounded-lg px-2 text-[0.875rem] font-medium hover:bg-cloth"><SignOut size={16} aria-hidden="true" />{t("Sign out")}</button>
       </div>
     </details>
   );
