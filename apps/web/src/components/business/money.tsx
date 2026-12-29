@@ -8,6 +8,7 @@ import { useT } from "@/lib/i18n";
 import { payMethods, rupees, sources, toPaise } from "@/lib/money";
 import { Dialog, Field, field, Loading, PageHead, primary, quiet, Saver, soft, Tabs } from "../crm/parts";
 import { act, amount, card, Empty, Figures, Pill, Ready, today, type Company, type Invoice } from "./bits";
+import { ChartCard, Columns, Donut } from "./charts";
 import { Downloads, SendDocument } from "./documents";
 import { CreditDialog, CreditList, InvoicePdf, TransportDialog } from "./papers";
 import { Payment, StateSelect } from "./quotes";
@@ -43,8 +44,17 @@ function Collect() {
     const late = all.filter((i) => left(i) > 0 && i.due_on < now);
     const sum = (rows: Invoice[]) => rows.reduce((n, i) => n + left(i), 0);
     const rows = [...all].sort((a, b) => Number(!left(a)) - Number(!left(b)) || a.due_on.localeCompare(b.due_on));
+    const age = (i: Invoice) => Math.round((Date.parse(now) - Date.parse(i.due_on)) / 864e5);
+    const unpaid = all.filter((i) => left(i) > 0);
+    const buckets = [
+      { label: t("Not due yet"), value: sum(unpaid.filter((i) => age(i) <= 0)), tone: "thread" as const },
+      { label: t("1-30 days late"), value: sum(unpaid.filter((i) => age(i) > 0 && age(i) <= 30)), tone: "review" as const },
+      { label: t("31-60 days late"), value: sum(unpaid.filter((i) => age(i) > 30 && age(i) <= 60)), tone: "block" as const },
+      { label: t("Over 60 days late"), value: sum(unpaid.filter((i) => age(i) > 60)), tone: "block" as const },
+    ];
     return <>
       <Figures items={[[t("Customers owe you"), rupees(sum(all))], [t("Late"), rupees(sum(late)), late.length > 0], [t("Unpaid invoices"), String(all.filter((i) => left(i) > 0).length)], [t("Late invoices"), String(late.length), late.length > 0]]} />
+      {unpaid.length > 0 && <ChartCard title={t("What customers owe")} note={t("Unpaid invoices by how long they are due.")}><Columns data={buckets} format={rupees} /></ChartCard>}
       <div className={`${card} overflow-hidden`}>{rows.length ? <ul className="divide-y divide-line">{rows.map((i) => {
         const days = Math.round((Date.parse(now) - Date.parse(i.due_on)) / 864e5);
         return <li key={i.id}><button type="button" onClick={() => setOpen(i.id)} className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-cloth sm:px-5"><span className="min-w-0 flex-1"><strong className="block truncate font-semibold">{i.customer}</strong><span className="block truncate text-ink-soft">{i.number}, {t("due")} {dueDay(i.due_on)}</span></span><span className="flex flex-col items-end gap-1"><span className={amount}>{rupees(left(i) || i.total)}</span>{i.cancelled_at ? <Pill tone="plain">{t("Cancelled")}</Pill> : !left(i) ? <Pill tone="ok">{t("Paid")}</Pill> : days > 0 ? <Pill tone="bad">{t("{n} days late", { n: days })}</Pill> : <Pill tone="wait">{t(i.paid ? "Part paid" : "Not paid")}</Pill>}</span></button></li>;
@@ -88,8 +98,10 @@ function Bills() {
   return <Ready from={list}>{(all) => {
     const due = all.filter((b) => !b.paid_on), late = due.filter((b) => (b.due_on ?? b.billed_on) < today());
     const sum = (rows: Bill[]) => rupees(rows.reduce((n, b) => n + b.amount, 0));
+    const byCategory = [...new Set(all.map((b) => b.category))].map((category) => ({ label: t(category), value: all.filter((b) => b.category === category).reduce((n, b) => n + b.amount, 0) })).sort((a, b) => b.value - a.value);
     return <>
       <Figures items={[[t("You owe"), sum(due)], [t("Late"), sum(late), late.length > 0], [t("Unpaid bills"), String(due.length)], [t("Paid this month"), sum(all.filter((b) => b.paid_on?.startsWith(today().slice(0, 7))))]]} />
+      {byCategory.length > 0 && <ChartCard title={t("Where money goes")} note={t("Bills and expenses by type.")}><Donut data={byCategory} format={rupees} center={t("Spent")} /></ChartCard>}
       <button type="button" className={primary} onClick={() => setAdding(true)}><Plus size={20} weight="bold" aria-hidden="true" />{t("Add bill or expense")}</button>
       <div className={card}>{all.length ? <ul className="divide-y divide-line">{all.map((b) => <li key={b.id} className="flex items-center gap-x-4 gap-y-1 px-4 py-3 max-sm:flex-wrap sm:px-5"><span className="min-w-0 flex-1 max-sm:basis-[58%]"><strong className="block truncate font-semibold">{b.payee}</strong><span className="block truncate text-ink-soft">{t(b.category)}, {b.paid_on ? `${t("paid")} ${dueDay(b.paid_on)}${b.paid_by && `, ${t(b.paid_by)}`}` : `${t("due")} ${dueDay(b.due_on ?? b.billed_on)}`}</span></span><span className={amount}>{rupees(b.amount)}</span>
         <span className="ml-auto flex shrink-0 items-center gap-2"><a href={`/api/bills/${b.id}/pdf`} target="_blank" rel="noopener" aria-label={`${t("Voucher")}: ${b.payee}`} title={t("Voucher")} className="grid size-11 shrink-0 place-items-center rounded-label text-ink-soft hover:bg-cloth hover:text-ink"><FilePdf size={22} aria-hidden="true" /></a>

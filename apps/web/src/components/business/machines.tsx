@@ -9,6 +9,7 @@ import { useT } from "@/lib/i18n";
 import { Dialog, Field, field, PageHead, primary, Problem, quiet, Saver, SearchField, Tabs } from "../crm/parts";
 import { toast } from "../crm/toast";
 import { act, card, Empty, Figures, inDays, Pill, Ready } from "./bits";
+import { ChartCard, Donut } from "./charts";
 import { ask } from "../crm/confirm";
 
 type Machine = { id: string; serial: string; model: string; customer_id: string | null; quote_id: string | null; installed_on: string | null; warranty_until: string | null; service_months: number | null; next_service_on: string | null; customer: string | null; company: string | null; city: string | null; open: number };
@@ -40,6 +41,12 @@ export function Machines() {
         <Ready from={list}>{(all) => {
           const groups: Record<string, Machine[]> = { all, due: all.filter(dueSoon), open: all.filter((m) => m.open) }, rows = groups[show];
           const overdue = all.filter((m) => !!m.next_service_on && isLate(m.next_service_on)).length;
+          const schedule = [
+            { label: t("Overdue"), value: overdue, tone: "block" as const },
+            { label: t("Due in 14 days"), value: all.filter((m) => dueSoon(m) && !isLate(m.next_service_on!)).length, tone: "review" as const },
+            { label: t("Later"), value: all.filter((m) => !!m.next_service_on && !dueSoon(m)).length, tone: "thread" as const },
+            { label: t("No service date"), value: all.filter((m) => !m.next_service_on).length, tone: "quiet" as const },
+          ];
           return <>
             <Figures items={[
               [t("Machines"), String(all.length)],
@@ -47,6 +54,7 @@ export function Machines() {
               [t("Overdue"), String(overdue), overdue > 0],
               [t("Open requests"), String(groups.open.length), groups.open.length > 0],
             ]} />
+            {all.some((m) => m.next_service_on) && <ChartCard title={t("Service schedule")} note={t("When each machine is next due for service.")}><Donut data={schedule} format={String} center={t("Machines")} /></ChartCard>}
             <div className="overflow-x-auto"><Tabs value={show} onChange={setShow} options={[["all", t("All"), all.length], ["due", t("Service due"), groups.due.length], ["open", t("Open requests"), groups.open.length]]} /></div>
             <div className={`${card} overflow-hidden`}>{rows.length ? <ul className="divide-y divide-line">{rows.map((m) => (
               <li key={m.id}><Link href={`/machines?m=${m.id}`} scroll={false} className="flex min-h-18 items-center gap-4 px-4 py-3 transition-colors duration-150 hover:bg-cloth/70 active:bg-cloth sm:px-5">

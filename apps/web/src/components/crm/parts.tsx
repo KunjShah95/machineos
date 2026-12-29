@@ -5,6 +5,7 @@ import { FileText, MagnifyingGlass, Microphone, PaperPlaneRight, Stop, Trash, X 
 import { customerStages, useMe, type FileRef } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
 import type { SaveState } from "@/lib/keep";
+import { menu } from "./menu";
 
 export const field = "w-full rounded-label border border-[#8b94a3] bg-white min-h-[2.875rem] px-3 py-2.5 text-base focus:border-thread focus:outline-2 focus:outline-offset-0 focus:outline-thread";
 export const primary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-label bg-thread px-4 text-base font-semibold text-white shadow-[0_1px_2px_rgb(18_22_31/0.2)] transition-[background-color,transform] duration-150 hover:bg-thread-deep active:scale-[0.98] disabled:opacity-55";
@@ -68,8 +69,11 @@ export function SaveNote({ save }: { save: { state: SaveState; flush: () => void
   if (typeof save.state === "object") return <div className="flex flex-wrap items-center gap-3"><Problem>{t(save.state.error)}</Problem><button type="button" onClick={save.flush} className={quiet}>{t("Try again")}</button></div>;
   return <p role="status" className="text-ink-soft">{t(save.state === "saving" ? "Saving" : save.state === "saved" ? "Saved" : "Changes save by themselves")}</p>;
 }
+/** A main page also says what it is for, so nobody has to remember. */
 export function PageHead({ title, children }: { title: string; children?: ReactNode }) {
-  return <header className="sticky top-0 z-20 flex min-h-17 flex-wrap items-center justify-between gap-3 border-b border-line bg-paper/90 px-4 py-3 backdrop-blur-md lg:px-6"><h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>{children}</header>;
+  const t = useT();
+  const page = menu.find((p) => t(p.label) === title);
+  return <header className="sticky top-0 z-20 flex min-h-20 flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-line bg-paper/90 px-4 py-3 backdrop-blur-md lg:px-6"><div className="min-w-0"><h1 className="text-[1.7rem] leading-tight font-semibold tracking-tight text-ink">{title}</h1>{page && <p className="leading-snug text-ink-soft">{t(page.about)}</p>}</div>{children}</header>;
 }
 export function Loading() {
   const bone = "animate-pulse rounded-label bg-cloth-deep";

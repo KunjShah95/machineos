@@ -7,6 +7,7 @@ import { useT } from "@/lib/i18n";
 import { rupees, sources } from "@/lib/money";
 import { Avatar, field, PageHead, Tabs } from "../crm/parts";
 import { act, card, Empty, Ready } from "./bits";
+import { ChartCard, Donut, Rows } from "./charts";
 import { Downloads } from "./documents";
 
 type Person = { id: string; name: string; company: string };
@@ -23,7 +24,13 @@ export function Marketing() {
       <PageHead title={t("Marketing")}><Downloads report="marketing" /></PageHead>
       <Ready from={report}>{(r) => {
         const most = Math.max(1, ...r.sources.map((s) => s.orders));
+        const ordersBySource = r.sources.filter((s) => s.orders > 0).sort((a, b) => b.orders - a.orders).map((s) => ({ label: t(s.source || "Not recorded"), value: s.orders }));
+        const spentBySource = r.sources.filter((s) => s.spent > 0).sort((a, b) => b.spent - a.spent).map((s) => ({ label: t(s.source || "Not recorded"), value: s.spent }));
         return <div className="max-w-5xl space-y-6 p-4 lg:p-6">
+          {(ordersBySource.length > 0 || spentBySource.length > 0) && <div className={`grid gap-5 ${ordersBySource.length > 0 && spentBySource.length > 0 ? "lg:grid-cols-2" : ""}`}>
+            {ordersBySource.length > 0 && <ChartCard title={t("Orders by source")} note={t("Accepted order value from each source.")}><Rows data={ordersBySource} format={rupees} labelWidth={112} /></ChartCard>}
+            {spentBySource.length > 0 && <ChartCard title={t("Spend by source")} note={t("Marketing bills against each source.")}><Donut data={spentBySource} format={rupees} center={t("Spent")} /></ChartCard>}
+          </div>}
           <section className={card}><h2 className="px-4 pt-4 text-lg font-semibold sm:px-5">{t("Where your orders come from")}</h2>
             {r.sources.length ? <div className="overflow-x-auto p-4 sm:p-5"><table className="w-full text-left max-sm:text-[0.9375rem] sm:min-w-150"><thead className="text-ink-soft"><tr>{["Source", "Accepted orders", "Customers", "Won", "Spent"].map((h, i) => <th key={h} scope="col" className={`pb-2 align-bottom font-medium ${i > 1 ? "pl-3 text-right" : ""}`}>{t(h)}</th>)}</tr></thead>
               <tbody className="divide-y divide-line">{r.sources.map((s) => <tr key={s.source}><th scope="row" className="py-3 pr-4 font-semibold">{t(s.source || "Not recorded")}</th><td className="py-3 sm:w-1/2"><span className="flex items-center gap-3"><span aria-hidden="true" className="h-4 rounded-r-[4px] bg-thread max-sm:hidden" style={{ width: `${(s.orders / most) * 60}%` }} /><span className="type-data">{rupees(s.orders)}</span></span></td><td className="type-data py-3 pl-3 text-right">{s.people ?? 0}</td><td className="type-data py-3 pl-3 text-right">{s.won ?? 0}</td><td className="type-data py-3 pl-3 text-right">{rupees(s.spent)}</td></tr>)}</tbody></table></div> : <Empty>{t("Add a customer to start.")}</Empty>}

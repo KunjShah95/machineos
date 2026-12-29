@@ -11,6 +11,7 @@ import { stageNames, type OrderStage } from "@/lib/orders";
 import { Dialog, Field, field, PageHead, primary, Problem, quiet, Saver, soft, Tabs } from "../crm/parts";
 import { toast } from "../crm/toast";
 import { amount, card, Empty, Figures, Pill, Ready, today, type Product } from "./bits";
+import { ChartCard, Columns } from "./charts";
 import { PdfLink, SendDocument } from "./documents";
 import { Charges, decimal, money, num, ShipFields, UnitSelect, type ChargeDraft } from "./papers";
 import { Payment } from "./quotes";
@@ -38,8 +39,11 @@ function List() {
     <Ready from={list}>{(all) => {
       const live = all.filter((s) => s.status !== "lost"), now = today(), sum = (rows: Sale[]) => rupees(rows.reduce((n, s) => n + s.total - s.credited, 0));
       const groups: Record<string, Sale[]> = { all, unpaid: live.filter((s) => left(s) > 0), send: live.filter((s) => s.stage && s.stage !== "dispatched" && s.stage !== "installed") }, rows = groups[show], picked = all.find((s) => s.id === open);
+      const [y, m] = now.split("-").map(Number);
+      const byMonth = Array.from({ length: 6 }, (_, i) => new Date(y, m - 1 - (5 - i), 1)).map((d) => ({ label: d.toLocaleDateString("en-IN", { month: "short" }), value: live.filter((s) => day(s.created_at).startsWith(d.toLocaleDateString("en-CA").slice(0, 7))).reduce((n, s) => n + s.total - s.credited, 0) }));
       return <div className="max-w-[88rem] space-y-5 p-4 lg:p-6">
         <Figures items={[[t("Sold today"), sum(live.filter((s) => day(s.created_at) === now))], [t("Sold this month"), sum(live.filter((s) => day(s.created_at).startsWith(now.slice(0, 7))))], [t("Still to collect"), rupees(live.reduce((n, s) => n + left(s), 0))], [t("To deliver"), String(groups.send.length)]]} />
+        {byMonth.some((d) => d.value > 0) && <ChartCard title={t("Sales by month")} note={t("Direct sales over the last 6 months.")}><Columns data={byMonth} format={rupees} /></ChartCard>}
         <div className="overflow-x-auto"><Tabs value={show} onChange={setShow} options={[["all", t("All"), all.length], ["unpaid", t("Not paid"), groups.unpaid.length], ["send", t("To deliver"), groups.send.length]]} /></div>
         <div className={`${card} overflow-hidden`}>{rows.length ? <ul className="divide-y divide-line">{rows.map((s) => (
           <li key={s.id}><button type="button" onClick={() => setOpen(s.id)} className="flex min-h-18 w-full items-center gap-4 px-4 py-3 text-left transition-colors duration-150 hover:bg-cloth/70 active:bg-cloth sm:px-5"><span className="min-w-0 flex-1"><strong className="block truncate font-semibold text-ink">{s.customer}</strong><span className="block truncate text-[0.9375rem] text-ink-soft">{[t(s.channel), s.channel_ref || s.number, dayOf(s.created_at), what(s)].join(", ")}</span></span>

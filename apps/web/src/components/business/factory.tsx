@@ -9,7 +9,8 @@ import { useT } from "@/lib/i18n";
 import type { Step } from "@/lib/jobs";
 import { Dialog, Field, field, PageHead, primary, Problem, quiet, Saver, soft, Tabs } from "../crm/parts";
 import { toast } from "../crm/toast";
-import { act, card, Empty, Pill, Ready, type Product } from "./bits";
+import { act, card, Empty, Pill, Ready, today, type Product } from "./bits";
+import { ChartCard, Columns } from "./charts";
 import { LoadPage, type LoadRow } from "./load";
 import { Scanner } from "./scan";
 import { Steps, type Doing } from "./steps";
@@ -49,8 +50,11 @@ function Floor() {
         const groups: Record<string, Job[]> = { open: all.filter((j) => !j.done_at), problem: all.filter((j) => j.problem), done: all.filter((j) => j.done_at) };
         const at = Map.groupBy(groups.open, nowAt), names = [...new Set(groups.open.flatMap((j) => j.steps.map((s) => s.name)))].filter((n) => at.has(n));
         const picked = tab === "open" && at.has(step) ? step : "", rows = (groups[tab] ?? []).filter((j) => !picked || nowAt(j) === picked);
+        const now = today();
+        const finishedByDay = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(now) - (6 - i) * 864e5).toISOString().slice(0, 10)).map((d) => ({ label: dueDay(d), value: all.filter((j) => j.done_at && new Date(j.done_at).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) === d).length }));
         return <div className="max-w-5xl space-y-4 p-4 lg:p-6">
           <div className="overflow-x-auto"><Tabs value={tab} onChange={setTab} options={[["open", t("On the floor"), groups.open.length], ["problem", t("Problems"), groups.problem.length], ["done", t("Finished"), groups.done.length], ["loads", t("Loading and sent"), loads.data?.filter((l) => !l.sent_at).length ?? 0]]} /></div>
+          {tab !== "loads" && finishedByDay.some((d) => d.value > 0) && <ChartCard title={t("Finished, last 7 days")} note={t("Job cards finished each day.")}><Columns data={finishedByDay} format={String} height={170} /></ChartCard>}
           {tab === "loads" ? <Ready from={loads}>{(list) => <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-line">{list.map((l) => (
             <li key={l.id}><Link href={`/factory?d=${l.id}`} transitionTypes={["nav-forward"]} className="flex min-h-18 items-center gap-4 px-4 py-3 hover:bg-cloth sm:px-5"><Truck size={26} className="shrink-0 text-thread" aria-hidden="true" />
               <span className="min-w-0 flex-1"><strong className="block truncate font-semibold">{l.customer}</strong><span className="block truncate text-ink-soft">{[l.number, l.order_number, l.city, l.vehicle_no].filter(Boolean).join(", ")}</span></span>

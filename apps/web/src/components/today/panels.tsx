@@ -6,7 +6,7 @@ import { ArrowRight, TrendDown, TrendUp, Truck } from "@phosphor-icons/react";
 import { dueDay, isLate, roles, weekday, type Overview } from "@/lib/crm";
 import { useLang, useT } from "@/lib/i18n";
 import { rupees } from "@/lib/money";
-import { stageNames, type OrderStage } from "@/lib/orders";
+import { stageNames } from "@/lib/orders";
 import { Avatar } from "../crm/parts";
 import { about, type MachineDue, type MoneyNow, type OrdersNow, type SalesNow } from "./data";
 
@@ -14,8 +14,8 @@ const forward = ["nav-forward"];
 export function Panel({ title, href, more = "Open", children, className = "" }: { title: string; href?: string; more?: string; children: ReactNode; className?: string }) {
   const t = useT();
   return (
-    <section className={`rounded-2xl border border-line bg-paper p-5 shadow-[0_1px_2px_rgb(18_22_31/0.04)] ${className}`}>
-      <div className="mb-3 flex min-h-8 items-center justify-between gap-3"><h2 className="text-lg font-semibold tracking-tight sm:text-xl">{t(title)}</h2>{href && <Link href={href} transitionTypes={forward} aria-label={`${t(more)}: ${t(title)}`} className="flex min-h-10 items-center gap-1 rounded-full px-2.5 text-[0.95rem] font-semibold text-thread transition-colors hover:bg-thread-tint">{t(more)}<ArrowRight size={15} weight="bold" aria-hidden="true" /></Link>}</div>
+    <section className={`rounded-3xl bg-paper p-5 shadow-[0_0_0_1px_var(--color-line)] sm:p-7 ${className}`}>
+      <div className="mb-3 flex min-h-8 items-center justify-between gap-3"><h2 className="type-ask">{t(title)}</h2>{href && <Link href={href} transitionTypes={forward} aria-label={`${t(more)}: ${t(title)}`} className="flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2.5 whitespace-nowrap text-[0.95rem] font-semibold text-thread transition-colors hover:bg-thread-tint">{t(more)}<ArrowRight size={15} weight="bold" aria-hidden="true" /></Link>}</div>
       {children}
     </section>
   );
@@ -33,7 +33,7 @@ export function MoneyPanel({ m }: { m: MoneyNow }) {
   const last = m.days.slice(0, 7), week = m.days.slice(7), sum = (d: MoneyNow["days"]) => d.reduce((n, x) => n + x.amount, 0);
   const most = Math.max(1, ...m.days.map((d) => d.amount)), owed = m.owed.late + m.owed.later, compare = sum(last) > 0;
   return (
-    <Panel title="Money received" href="/money">
+    <Panel title="How much money came in?" href="/money">
       <p className="type-data text-4xl font-semibold tracking-tight sm:text-5xl">{about(sum(week))}</p>
       <p className="text-ink-soft">{t("in the last 7 days")}</p>
       <Change now={sum(week)} before={sum(last)} than="the 7 days before" />
@@ -55,26 +55,20 @@ export function MoneyPanel({ m }: { m: MoneyNow }) {
   );
 }
 
-const line: [OrderStage, string][] = [["confirmed", "New"], ["material", "Material"], ["making", "Making"], ["testing", "Testing"], ["ready", "Ready"], ["dispatched", "Sent"]];
-/** Every open order on its way through the factory, and the ones that go out next. */
+/** What is on the factory floor, and the orders that go out next. */
 export function OrdersPanel({ o }: { o: OrdersNow }) {
   const t = useT();
   const lang = useLang();
-  const at = new Map(o.stages.map((s) => [s.stage, s]));
   return (
-    <Panel title="Your orders" href="/orders" more="All orders">
+    <Panel title="What goes out next?" href="/orders" more="All orders">
       {!o.stages.length ? <p className="pb-3 text-ink-soft">{t("When a customer accepts a quotation, the order travels along here until it reaches them.")}</p> : <>
-        <ol className="grid grid-cols-3 gap-1.5 lg:grid-cols-6 lg:gap-0">{line.map(([s, short]) => { const n = at.get(s)?.n ?? 0, late = at.get(s)?.late ?? 0; return (
-          <li key={s} className={`station flex min-h-22 flex-col justify-center py-3 pr-3 pl-5 ${n ? s === "dispatched" ? "bg-ok-tint" : "bg-thread-tint" : "bg-cloth"}`}>
-            <span className={`type-data leading-none ${n ? "text-3xl font-semibold" : "text-2xl text-ink-soft"}`}>{n}</span><span className={`mt-1.5 leading-tight ${n ? "font-medium" : "text-ink-soft"}`}>{t(short)}</span>{late > 0 && <span className="mt-1 text-sm font-semibold text-block">{t("{n} late", { n: late })}</span>}
-          </li>); })}</ol>
         {(o.steps.length > 0 || o.finished > 0 || o.loading > 0) && <div className="mt-4 flex flex-wrap items-center gap-2"><span className="mr-1 font-semibold">{t("On the factory floor")}</span>{o.steps.map((s) => <Link key={s.name} href="/factory" transitionTypes={forward} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-3.5 hover:border-thread">{t(s.name)}<strong className="font-semibold">{s.n}</strong></Link>)}{o.finished > 0 && <span className="rounded-full bg-ok-tint px-3.5 py-2 font-medium text-ok">{t("{n} finished today", { n: o.finished })}</span>}{o.loading > 0 && <Link href="/factory" transitionTypes={forward} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-3.5 hover:border-thread"><Truck size={20} aria-hidden="true" />{t(o.loading === 1 ? "1 truck loading" : "{n} trucks loading", { n: o.loading })}</Link>}</div>}
-        {o.next.length > 0 && <><h3 className="mt-5 font-semibold">{t("Next to go out")}</h3><ul className="mt-1 divide-y divide-line">{o.next.map((x) => (
+        {o.next.length > 0 && <ul className="mt-2 divide-y divide-line">{o.next.map((x) => (
           <li key={x.id}><Link href={`/orders?o=${x.id}`} transitionTypes={forward} className="grid min-h-16 grid-cols-[1fr_auto] items-center gap-x-4 py-2.5 -mx-2 rounded-label px-2 transition-colors hover:bg-cloth sm:grid-cols-[1.2fr_1fr_7rem]">
             <span className="min-w-0"><strong className="block truncate font-semibold">{x.customer}</strong><span className="block truncate text-ink-soft">{[x.number, x.city].filter(Boolean).join(", ")}</span></span>
             <span className="max-sm:order-3 max-sm:col-span-2 max-sm:mt-1.5"><span className="block text-ink-soft">{stageNames[x.stage][lang]}{x.cards > 0 && `, ${t("{done} of {all} made", { done: x.done, all: x.cards })}`}</span>{x.cards > 0 && <span aria-hidden="true" className="mt-1 block h-1.5 overflow-hidden rounded-full bg-cloth-deep"><span className="block h-full rounded-full bg-thread" style={{ width: `${(x.done / x.cards) * 100}%` }} /></span>}</span>
             <span className={`text-right ${x.promised_on && isLate(x.promised_on) ? "font-semibold text-block" : ""}`}>{x.promised_on ? t(isLate(x.promised_on) ? "Late, {day}" : "Due {day}", { day: dueDay(x.promised_on) }) : t("No date")}</span>
-          </Link></li>))}</ul></>}</>}
+          </Link></li>))}</ul>}</>}
     </Panel>
   );
 }
@@ -82,9 +76,9 @@ export function OrdersPanel({ o }: { o: OrdersNow }) {
 export function SalesPanel({ s }: { s: SalesNow }) {
   const t = useT();
   return (
-    <Panel title="Sold this month" href="/quotes" more="Quotations">
+    <Panel title="How much did we sell?" href="/quotes" more="Quotations">
       <p className="type-data text-3xl font-semibold tracking-tight sm:text-4xl">{about(s.month)}</p>
-      <p className="text-ink-soft">{t(s.n === 1 ? "1 order and direct sale" : "{n} orders and direct sales", { n: s.n })}</p>
+      <p className="text-ink-soft">{t("this month")}, {t(s.n === 1 ? "1 order and direct sale" : "{n} orders and direct sales", { n: s.n })}</p>
       <Change now={s.month} before={s.before} than="the same days last month" />
       {s.open.n > 0 && <div className="mt-4 border-t border-line pt-3"><p className="flex items-baseline justify-between gap-3"><span className="font-semibold">{t(s.open.n === 1 ? "1 quotation is waiting for an answer" : "{n} quotations are waiting for an answer", { n: s.open.n })}</span><span className="font-semibold">{about(s.open.total)}</span></p>
         <ul className="mt-1 divide-y divide-line">{s.open.waiting.map((q) => <li key={q.id}><Link href={`/quotes?q=${q.id}`} transitionTypes={forward} className="flex min-h-13 items-center justify-between gap-3 py-1.5 -mx-2 rounded-label px-2 transition-colors hover:bg-cloth"><span className="min-w-0"><span className="block truncate font-medium">{q.customer}</span><span className={isLate(q.valid_until) ? "text-block" : "text-ink-soft"}>{t(isLate(q.valid_until) ? "Price ended {day}" : "Price valid until {day}", { day: dueDay(q.valid_until) })}</span></span><span className="shrink-0">{about(q.total)}</span></Link></li>)}</ul></div>}
@@ -94,15 +88,15 @@ export function SalesPanel({ s }: { s: SalesNow }) {
 
 export function MachinesPanel({ list }: { list: MachineDue[] }) {
   const t = useT();
-  return <Panel title="Service coming up" href="/machines">{list.length ? <ul className="divide-y divide-line">{list.map((m) => <li key={m.id}><Link href={`/machines?m=${m.id}`} transitionTypes={forward} className="flex min-h-14 items-center justify-between gap-3 py-2 -mx-2 rounded-label px-2 transition-colors hover:bg-cloth"><span className="min-w-0"><span className="block truncate font-medium">{m.customer ?? m.model}</span><span className="block truncate text-ink-soft">{[m.model, m.serial, m.city].filter(Boolean).join(", ")}</span></span><span className={`shrink-0 ${isLate(m.due) ? "font-semibold text-block" : ""}`}>{isLate(m.due) ? t("Late, {day}", { day: dueDay(m.due) }) : dueDay(m.due)}</span></Link></li>)}</ul> : <p className="text-ink-soft">{t("No machine needs service in the next 2 weeks.")}</p>}</Panel>;
+  return <Panel title="Which machines need service?" href="/machines">{list.length ? <ul className="divide-y divide-line">{list.map((m) => <li key={m.id}><Link href={`/machines?m=${m.id}`} transitionTypes={forward} className="flex min-h-14 items-center justify-between gap-3 py-2 -mx-2 rounded-label px-2 transition-colors hover:bg-cloth"><span className="min-w-0"><span className="block truncate font-medium">{m.customer ?? m.model}</span><span className="block truncate text-ink-soft">{[m.model, m.serial, m.city].filter(Boolean).join(", ")}</span></span><span className={`shrink-0 ${isLate(m.due) ? "font-semibold text-block" : ""}`}>{isLate(m.due) ? t("Late, {day}", { day: dueDay(m.due) }) : dueDay(m.due)}</span></Link></li>)}</ul> : <p className="text-ink-soft">{t("No machine needs service in the next 2 weeks.")}</p>}</Panel>;
 }
 
 /** Only people with something on their plate, in words. */
 export function TeamPanel({ people }: { people: Overview["workload"] }) {
   const t = useT();
   const busy = people.filter((p) => p.open || p.replies || p.late), free = people.filter((p) => !busy.includes(p));
-  return <Panel title="Your team" href="/tasks" more="Tasks"><ul className="divide-y divide-line">{busy.map((p) => <li key={p.id} className="flex min-h-15 items-center gap-3 py-2"><Avatar name={p.name} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{p.name}</span><span className="text-ink-soft">{[p.open > 0 && t(p.open === 1 ? "1 task" : "{n} tasks", { n: p.open }), p.replies > 0 && t(p.replies === 1 ? "1 reply waiting" : "{n} replies waiting", { n: p.replies })].filter(Boolean).join(", ") || t(roles[p.role])}</span></span>{p.late > 0 && <span className="rounded-full bg-block-tint px-2.5 py-0.5 font-medium text-block">{t("{n} late", { n: p.late })}</span>}</li>)}</ul>{free.length > 0 && <p className={`text-ink-soft ${busy.length ? "border-t border-line pt-3" : ""}`}>{t("Nothing open: {names}", { names: free.map((p) => p.name).join(", ") })}</p>}</Panel>;
+  return <Panel title="Who is busy?" href="/tasks" more="Tasks"><ul className="divide-y divide-line">{busy.map((p) => <li key={p.id} className="flex min-h-15 items-center gap-3 py-2"><Avatar name={p.name} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{p.name}</span><span className="text-ink-soft">{[p.open > 0 && t(p.open === 1 ? "1 task" : "{n} tasks", { n: p.open }), p.replies > 0 && t(p.replies === 1 ? "1 reply waiting" : "{n} replies waiting", { n: p.replies })].filter(Boolean).join(", ") || t(roles[p.role])}</span></span>{p.late > 0 && <span className="rounded-full bg-block-tint px-2.5 py-0.5 font-medium text-block">{t("{n} late", { n: p.late })}</span>}</li>)}</ul>{free.length > 0 && <p className={`text-ink-soft ${busy.length ? "border-t border-line pt-3" : ""}`}>{t("Nothing open: {names}", { names: free.map((p) => p.name).join(", ") })}</p>}</Panel>;
 }
 export function ComingPanel({ tasks }: { tasks: Overview["later"] }) {
-  return <Panel title="Coming up" href="/tasks" more="Tasks"><ul className="divide-y divide-line">{tasks.map((d) => <li key={d.id}><Link href={`/tasks?t=${d.id}`} transitionTypes={forward} className="flex min-h-12 items-center justify-between gap-4 py-2 -mx-2 rounded-label px-2 transition-colors hover:bg-cloth"><span className="min-w-0 truncate">{d.title}</span><span className="shrink-0 text-ink-soft">{dueDay(d.due_on)}</span></Link></li>)}</ul></Panel>;
+  return <Panel title="What is coming up?" href="/tasks" more="Tasks"><ul className="divide-y divide-line">{tasks.map((d) => <li key={d.id}><Link href={`/tasks?t=${d.id}`} transitionTypes={forward} className="flex min-h-12 items-center justify-between gap-4 py-2 -mx-2 rounded-label px-2 transition-colors hover:bg-cloth"><span className="min-w-0 truncate">{d.title}</span><span className="shrink-0 text-ink-soft">{dueDay(d.due_on)}</span></Link></li>)}</ul></Panel>;
 }

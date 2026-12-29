@@ -3,16 +3,18 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useDeferredValue, useEffect, useState } from "react";
-import { CaretDown, Kanban, MagnifyingGlass, PushPin, SignOut } from "@phosphor-icons/react";
-import { useApi, type Customer, type Me, type Task } from "@/lib/crm";
+import { CaretDown, Kanban, MagnifyingGlass, PushPin, SignOut, type Icon } from "@phosphor-icons/react";
+import { useApi, useHas, useView, type Customer, type Me, type Task } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
 import { readStored, useStored, writeStored } from "@/lib/stored";
+import { actionsFor, openFinder, openScanner, pagesFor } from "./menu";
 import { Avatar, Dialog, field, Problem } from "./parts";
 import { toast } from "./toast";
 
 const forward = ["nav-forward"];
 const MAX_PINS = 5;
-const item = "flex h-8 items-center gap-2 rounded-lg px-2 text-[0.875rem] text-ink-soft transition-colors hover:bg-cloth-deep/70 hover:text-ink";
+const filler = new Set(["a", "an", "the", "to", "my", "i", "want", "how", "do"]);
+const item = "flex h-10 items-center gap-2.5 rounded-xl px-2 text-ink-soft transition-colors hover:bg-cloth-deep/70 hover:text-ink";
 type Visit = { kind: "c" | "t"; id: string };
 const hrefOf = (v: Visit) => (v.kind === "c" ? `/inbox?c=${v.id}` : `/tasks?t=${v.id}`);
 /** Only ids are stored. Names come from the server, so people see only customers they may still open. */
@@ -55,7 +57,7 @@ export function Shortcuts({ slim }: { slim?: boolean }) {
   const [pins] = useStored<string[]>(pinsKey(me), []);
   const people = new Map(customers?.map((c) => [c.id, c]));
   const pinned = pins.flatMap((id) => people.get(id) ?? []);
-  const heading = "mb-1 px-2.5 text-[11px] font-semibold tracking-[0.06em] text-ink-soft/75 uppercase";
+  const heading = "mb-1 px-3 text-sm font-medium text-ink-soft";
 
   if (!pinned.length) return null;
   if (slim) return <ul className="mt-3 space-y-1.5 border-t border-line/80 pt-3">{pinned.map((c) => <li key={c.id} className="flex justify-center"><Link href={`/inbox?c=${c.id}`} title={c.name} aria-label={c.name} transitionTypes={forward} className="rounded-full"><Avatar name={c.name} small /></Link></li>)}</ul>;
@@ -68,39 +70,55 @@ export function Shortcuts({ slim }: { slim?: boolean }) {
 
 export function SearchButton({ slim }: { slim?: boolean }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !document.querySelector("dialog[open]")) { e.preventDefault(); setOpen(true); } };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, []);
   return (
-    <>
-      <button type="button" aria-label={t("Search")} title={slim ? t("Search") : undefined} onClick={() => setOpen(true)} className={`flex h-8.5 items-center rounded-lg border border-line bg-paper text-[0.875rem] text-ink-soft transition-colors hover:text-ink ${slim ? "w-full justify-center" : "min-w-0 flex-1 gap-2 px-2.5"}`}>
-        <MagnifyingGlass size={16} aria-hidden="true" />{!slim && <><span className="truncate">{t("Search")}</span><kbd className="ml-auto font-sans text-[11px] text-ink-soft/75">⌘K</kbd></>}
-      </button>
-      {open && <Dialog title={t("Search")} onClose={() => setOpen(false)}><Finder onDone={() => setOpen(false)} /></Dialog>}
-    </>
+    <button type="button" aria-label={t("Search")} title={slim ? t("Search") : undefined} onClick={openFinder} className={`press flex h-11 items-center rounded-xl bg-paper text-ink-soft shadow-[0_0_0_1px_var(--color-line)] hover:text-ink ${slim ? "w-full justify-center" : "min-w-0 flex-1 gap-2 px-3"}`}>
+      <MagnifyingGlass size={19} aria-hidden="true" />{!slim && <span className="truncate">{t("Search")}</span>}
+    </button>
   );
 }
 
+/** Opens from any search box, or with Ctrl K. */
+export function FinderHost() {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const show = () => setOpen(true);
+    const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !document.querySelector("dialog[open]")) { e.preventDefault(); show(); } };
+    window.addEventListener("keydown", key); window.addEventListener("crm:find", show);
+    return () => { window.removeEventListener("keydown", key); window.removeEventListener("crm:find", show); };
+  }, []);
+  return open && <Dialog title={t("What do you want to do?")} onClose={() => setOpen(false)}><Finder onDone={() => setOpen(false)} /></Dialog>;
+}
+
+type Hit = { key: string; href: string; name: string; note: string; icon?: Icon };
+/** Things to do and pages first, then customers and tasks. Everyday words work, so nobody has to know what a page is called. */
 function Finder({ onDone }: { onDone: () => void }) {
   const t = useT();
   const router = useRouter();
+  const has = useHas();
+  const { view } = useView();
   const [text, setText] = useState("");
   const q = useDeferredValue(text.trim());
   const { data: customers, error } = useApi<Customer[]>(q ? `customers?q=${encodeURIComponent(q)}` : null);
   const { data: tasks } = useApi<Task[]>("tasks");
-  const hits = !q ? [] : [
-    ...(customers ?? []).slice(0, 6).map((c) => ({ v: { kind: "c", id: c.id } as Visit, name: c.name, note: c.company })),
-    ...(tasks ?? []).filter((x) => `${x.title} ${x.customer ?? ""}`.toLowerCase().includes(q.toLowerCase())).slice(0, 6).map((x) => ({ v: { kind: "t", id: x.id } as Visit, name: x.title, note: x.customer ?? "" })),
+  const typed = q.toLowerCase().split(/\s+/).filter((w) => !filler.has(w)), every = (s: string) => !!typed.length && typed.every((w) => s.toLowerCase().includes(w)), some = (s: string) => typed.some((w) => w.length > 2 && s.toLowerCase().includes(w));
+  const does = view ? actionsFor(view, has) : [], pages = view ? pagesFor(view, has) : [];
+  const actionText = (a: (typeof does)[number]) => `${a.label} ${t(a.label)} ${a.words}`, pageText = (p: (typeof pages)[number]) => `${p.label} ${t(p.label)} ${p.words}`;
+  /* "send a bill" matches no single line in full, so then any of the words will do. */
+  const fits = does.some((a) => every(actionText(a))) || pages.some((p) => every(pageText(p))) ? every : some;
+  const doing: Hit[] = does.filter((a) => !q || fits(actionText(a))).map((a) => ({ key: a.key, href: a.href, name: t(a.label), note: "", icon: a.icon }));
+  const going: Hit[] = pages.filter((p) => q && fits(pageText(p))).map((p) => ({ key: p.href, href: p.href, name: t(p.label), note: t(p.about), icon: p.icon }));
+  const people: Hit[] = !q ? [] : [
+    ...(customers ?? []).slice(0, 6).map((c) => ({ key: c.id, href: hrefOf({ kind: "c", id: c.id }), name: c.name, note: c.company })),
+    ...(tasks ?? []).filter((x) => `${x.title} ${x.customer ?? ""}`.toLowerCase().includes(q.toLowerCase())).slice(0, 6).map((x) => ({ key: x.id, href: hrefOf({ kind: "t", id: x.id }), name: x.title, note: x.customer ?? "", icon: Kanban })),
   ];
-  const first = (e: React.FormEvent) => { e.preventDefault(); if (hits[0]) { router.push(hrefOf(hits[0].v), { transitionTypes: forward }); onDone(); } };
+  const hits = [...doing, ...going, ...people];
+  const pick = (h: Hit) => { onDone(); if (h.href) router.push(h.href, { transitionTypes: forward }); else openScanner(); };
   return (
-    <form role="search" onSubmit={first}>
-      <input autoFocus type="search" value={text} onChange={(e) => setText(e.target.value)} aria-label={t("Search")} placeholder={t("Name, company, phone or task")} className={`${field} text-lg!`} />
-      <ul className="mt-3 min-h-40">
-        {hits.map((h) => <li key={h.v.id}><Link href={hrefOf(h.v)} onClick={onDone} transitionTypes={forward} className="flex min-h-14 items-center gap-3 rounded-label px-2 hover:bg-cloth focus-visible:bg-cloth">{h.v.kind === "c" ? <Avatar name={h.name} /> : <span className="grid size-10 shrink-0 place-items-center rounded-full bg-cloth text-ink-soft"><Kanban size={21} aria-hidden="true" /></span>}<span className="min-w-0"><strong className="block truncate font-semibold">{h.name}</strong><span className="block truncate text-ink-soft">{h.note}</span></span></Link></li>)}
+    <form role="search" onSubmit={(e) => { e.preventDefault(); if (hits[0] && q) pick(hits[0]); }}>
+      <input autoFocus type="search" value={text} onChange={(e) => setText(e.target.value)} aria-label={t("What do you want to do?")} placeholder={t("Type bill, payment, or a name")} className={`${field} text-lg!`} />
+      <ul className="mt-3 min-h-60">
+        {hits.map((h) => { const I = h.icon; return <li key={h.key}><button type="button" onClick={() => pick(h)} className="flex min-h-14 w-full items-center gap-3.5 rounded-label px-2 py-1.5 text-left hover:bg-cloth focus-visible:bg-cloth">{I ? <span className="grid size-10 shrink-0 place-items-center rounded-full bg-thread-tint text-thread-deep"><I size={21} aria-hidden="true" /></span> : <Avatar name={h.name} />}<span className="min-w-0"><strong className="block truncate font-semibold">{h.name}</strong>{h.note && <span className="block truncate text-ink-soft">{h.note}</span>}</span></button></li>; })}
         {q && customers && !hits.length && <li className="p-3 text-ink-soft">{t("Nothing found. Try part of the name or the phone number.")}</li>}
       </ul>
       <Problem>{error && t(error.message)}</Problem>
@@ -120,13 +138,13 @@ export function Profile({ me, slim, onWiden, language, onSignOut }: { me: Me; sl
   if (slim) return <button type="button" aria-label={me.name} title={me.name} onClick={onWiden} className="flex w-full justify-center rounded-lg p-1 hover:bg-cloth-deep"><Avatar name={me.name} small /></button>;
   return (
     <details onToggle={(e) => e.currentTarget.open && e.currentTarget.scrollIntoView({ block: "nearest" })} className="group/me rounded-lg open:bg-paper open:shadow-[0_0_0_1px_var(--color-line)]">
-      <summary className="flex h-10 cursor-pointer list-none items-center gap-2.5 rounded-lg px-2 hover:bg-cloth-deep/70 [&::-webkit-details-marker]:hidden">
-        <Avatar name={me.name} small /><span className="min-w-0 flex-1 leading-tight"><strong className="block truncate text-[0.85rem] font-semibold">{me.name}</strong><span className="block truncate text-[0.75rem] text-ink-soft">{t(me.role[0].toUpperCase() + me.role.slice(1))}</span></span>
+      <summary className="flex h-12 cursor-pointer list-none items-center gap-2.5 rounded-lg px-2 hover:bg-cloth-deep/70 [&::-webkit-details-marker]:hidden">
+        <Avatar name={me.name} small /><span className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">{me.name}</strong><span className="block truncate text-sm text-ink-soft">{t(me.role[0].toUpperCase() + me.role.slice(1))}</span></span>
         <CaretDown size={15} className="text-ink-soft transition-transform group-open/me:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
       </summary>
       <div className="p-1.5 pt-1">
         {language}
-        <button type="button" onClick={onSignOut} className="mt-1 flex h-9 w-full items-center gap-2 rounded-lg px-2 text-[0.875rem] font-medium hover:bg-cloth"><SignOut size={16} aria-hidden="true" />{t("Sign out")}</button>
+        <button type="button" onClick={onSignOut} className="mt-1 flex h-11 w-full items-center gap-2 rounded-lg px-2 font-medium hover:bg-cloth"><SignOut size={16} aria-hidden="true" />{t("Sign out")}</button>
       </div>
     </details>
   );

@@ -11,6 +11,7 @@ import { langs } from "@/lib/reminders";
 import { Dialog, Field, field, PageHead, primary, Problem, quiet, Saver, SearchField, soft, Tabs } from "../crm/parts";
 import { toast } from "../crm/toast";
 import { act, card, Empty, Figures, Pill, Ready, today } from "./bits";
+import { ChartCard, Columns } from "./charts";
 import { CardFields, cardsFrom } from "./factory";
 
 type Order = {
@@ -22,6 +23,7 @@ type Load = { id: string; number: string; sent_at: string | null; transporter: s
 type Full = Order & { link: string; jobs: Card[]; loads: Load[]; gone: { line: number; qty: number }[]; events: { id: number; stage: OrderStage; note: string; told: boolean; at: string; by: string }[] };
 const late = (o: Order) => isOpen(o.stage) && !!o.promised_on && o.promised_on < today();
 const what = (o: Order) => o.items.map((l) => `${l.qty}${l.unit && l.unit !== "Nos" ? ` ${l.unit}` : " x"} ${l.name}`).join(", ");
+const shortStage: Record<OrderStage, string> = { confirmed: "New", material: "Material", making: "Making", testing: "Testing", ready: "Ready", dispatched: "Sent", installed: "Installed" };
 
 const wideQuery = "(min-width: 80rem)"; // Tailwind's xl, where the list and an order fit side by side
 const watchWide = (changed: () => void) => { const m = window.matchMedia(wideQuery); m.addEventListener("change", changed); return () => m.removeEventListener("change", changed); };
@@ -55,6 +57,7 @@ export function Orders() {
         const stopped = groups.open.filter((o) => o.work.stopped > 0).length;
         const matches = (o: Order) => !q || `${o.customer} ${o.company} ${o.city} ${o.number} ${what(o)}`.toLowerCase().includes(q);
         const rows = groups[show].filter(matches);
+        const byStage = orderStages.map((s) => ({ label: t(shortStage[s]), value: all.filter((o) => o.stage === s).length, tone: s === "dispatched" || s === "installed" ? "ok" as const : "thread" as const, note: stageNames[s][lang] }));
 
         return (
           <div className="max-w-[88rem] space-y-5 p-4 lg:p-6">
@@ -66,6 +69,7 @@ export function Orders() {
                 [t("Stopped"), String(stopped), stopped > 0],
               ]}
             />
+            {all.length > 0 && <ChartCard title={t("Orders by stage")} note={t("All orders, wherever they are now.")}><Columns data={byStage} format={String} /></ChartCard>}
             <div className={`grid items-start gap-5 ${id ? "xl:grid-cols-[minmax(0,1fr)_29rem]" : ""}`}>
               <div className="min-w-0 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">

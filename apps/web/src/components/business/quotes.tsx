@@ -10,6 +10,7 @@ import { setKept, useKept } from "@/lib/keep";
 import { payMethods, rupees, sources, states, toPaise, totals, units, type Line, type ShipTo } from "@/lib/money";
 import { Dialog, Field, field, PageHead, primary, Problem, quiet, Saver, SearchField, soft, Tabs } from "../crm/parts";
 import { act, amount, card, Empty, Figures, inDays, Pill, Ready, type Product, type Quotation } from "./bits";
+import { ChartCard, Rows } from "./charts";
 import { PdfLink, SendDocument } from "./documents";
 import { Charges, decimal, fromCharge, num, ShipFields, Sum, toCharge, UnitSelect, type ChargeDraft } from "./papers";
 import { PoDialog, TermFields, termText } from "./po";
@@ -50,6 +51,7 @@ function List() {
         const n = (s: string) => all.filter((x) => x.status === s).length;
         const sum = (items: Quotation[]) => rupees(items.reduce((acc, x) => acc + x.total, 0));
         const awaiting = all.filter((x) => x.blocked && x.status === "draft").length;
+        const pipeline = ([["draft", "Draft", "quiet"], ["sent", "Sent", "thread"], ["accepted", "Accepted", "ok"], ["lost", "Lost", "block"]] as const).map(([s, label, tone]) => ({ label: t(label), value: all.filter((x) => x.status === s).reduce((acc, x) => acc + x.total, 0), tone, note: t(n(s) === 1 ? "1 quotation" : "{n} quotations", { n: n(s) }) }));
         return <div className="max-w-[88rem] space-y-5 p-4 lg:p-6">
           <Figures items={[
             [t("Sent & open"), sum(all.filter((x) => x.status === "sent"))],
@@ -57,6 +59,7 @@ function List() {
             [t("Drafts"), String(n("draft"))],
             [t("Needs approval"), String(awaiting), awaiting > 0],
           ]} />
+          {all.length > 0 && <ChartCard title={t("Quotes by stage")} note={t("Quotation value at each stage.")}><Rows data={pipeline} format={rupees} labelWidth={100} /></ChartCard>}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="overflow-x-auto"><Tabs value={show} onChange={setShow} options={[["all", t("All"), all.length], ["draft", t("Draft"), n("draft")], ["sent", t("Sent"), n("sent")], ["accepted", t("Accepted"), n("accepted")], ["lost", t("Lost"), n("lost")]]} /></div>
             {q && <span className="text-sm text-ink-soft">{t("{n} found", { n: rows.length })}</span>}
