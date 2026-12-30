@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { releaseWhenIdle } from "@/server/release";
 import { env } from "@/server/env";
 import { same, signatureOk } from "@/server/security";
 import { fetchMedia, handleWebhook } from "@/server/whatsapp";
@@ -13,6 +14,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  releaseWhenIdle();
   const body = Buffer.from(await request.arrayBuffer());
   if (!signatureOk(body, request.headers.get("x-hub-signature-256"))) return new Response("Bad signature.", { status: 401 });
   // If this throws, Meta gets a 500 and retries for up to 7 days. Storing twice is harmless.

@@ -1,7 +1,7 @@
 export const env = {
   databaseUrl: process.env.DATABASE_URL || "postgres://machineos_app:dev-only@127.0.0.1:5544/machineos",
   /** Connections each server keeps open. Every server together must stay under the limit of your database plan. */
-  databasePool: Number(process.env.DATABASE_POOL || 10),
+  databasePool: Math.min(Number(process.env.DATABASE_POOL || 10), process.env.VERCEL ? 4 : 10), // Vercel runs several servers at once
   /** Files go to a private Supabase bucket when both are set, else into storageDir. */
   supabaseUrl: (process.env.SUPABASE_URL || "").replace(/\/$/, ""),
   supabaseKey: process.env.SUPABASE_SECRET_KEY || "",
