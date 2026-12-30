@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
@@ -11,7 +12,6 @@ import { useStored } from "@/lib/stored";
 import { FindDialog } from "../business/factory";
 import { Dialog, Problem } from "./parts";
 import { pagesFor, type Page } from "./menu";
-import { AssistDialog } from "./assist";
 import { Confirmer } from "./confirm";
 import { LanguagePicker } from "./language";
 import { NoticePopups } from "./notices";
@@ -19,6 +19,7 @@ import { SupportBar } from "./help";
 import { FinderHost, Profile, SearchButton, Shortcuts, TrackVisits } from "./side";
 import { Toaster } from "./toast";
 
+const AssistDialog = dynamic(() => import("./assist").then((m) => m.AssistDialog), { ssr: false });
 const groupOrder = ["", "Sales", "Operations", "Business"] as const;
 
 export async function signOut() {

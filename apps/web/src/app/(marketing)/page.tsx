@@ -7,6 +7,7 @@ import { InquiryReader } from "@/components/home/inquiry-reader";
 import { Nameplate } from "@/components/home/nameplate";
 import { PoCheck } from "@/components/home/po-check";
 import { QuoteDesk } from "@/components/home/quote-desk";
+import { System } from "@/components/home/system";
 import { Seam } from "@/components/seam";
 import { ButtonLink } from "@/components/ui";
 import { pilot } from "@/lib/pilot";
@@ -27,6 +28,7 @@ export default async function HomePage() {
     <>
       <Hero />
       <Seam />
+      <System />
       <InquiryReader />
       <QuoteDesk />
       <PoCheck />

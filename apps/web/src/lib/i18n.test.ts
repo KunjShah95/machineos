@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { rows, translate } from "./i18n.ts";
+import { rows } from "./i18n-book.ts";
+import { loadBooks, translate } from "./i18n.ts";
 
-it("translates, fills in values, and falls back to English", () => {
+it("translates, fills in values, and falls back to English", async () => {
+  assert.equal(translate("gu", "Today"), "Today"); // before the translations arrive
+  await loadBooks();
   assert.equal(translate("gu", "Today"), "આજે");
   assert.equal(translate("en", "Due {day}", { day: "3 Jan" }), "Due 3 Jan");
   assert.equal(translate("hi", "Not in the list"), "Not in the list");

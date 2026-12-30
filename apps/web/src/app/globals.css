@@ -214,3 +214,13 @@ input[type="range"] { accent-color: var(--color-thread); }
   dialog:has([data-machine-label])::backdrop { background: transparent; }
   [data-machine-label] { width: 60mm; break-inside: avoid; }
 }
+
+/* Home page: the board that shows one order crossing every department. */
+@custom-variant pin (@media (min-width: 64rem) and (min-height: 43rem));
+@utility system-thread-down { background: repeating-linear-gradient(180deg, var(--color-thread) 0 8px, transparent 8px 13px); }
+@utility system-thread-across { background: repeating-linear-gradient(90deg, var(--color-thread) 0 8px, transparent 8px 13px); }
+.system-body { transition: clip-path 0.7s var(--ease-feed), opacity 0.4s; clip-path: inset(0 0 0 0); }
+.system-step[data-on="false"] .system-body { clip-path: inset(0 100% 0 0); opacity: 0; }
+.system-machine { transition: background-color 0.3s; }
+.system-step[data-on="false"] .system-machine { background-color: var(--color-line); }
+@media (prefers-reduced-motion: reduce) { .system-body, .system-machine { transition: none; } }

@@ -39,7 +39,7 @@ export function Hero() {
           </p>
           <div className="mt-9 flex flex-wrap gap-4">
             <ButtonLink href="/pilot">Book a pilot</ButtonLink>
-            <ButtonLink href="#po-check" tone="paper">Watch a PO check</ButtonLink>
+            <ButtonLink href="#system" tone="paper">See the whole system</ButtonLink>
           </div>
         </div>
 

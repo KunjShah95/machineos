@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from "motion/react";
+import { motion, useMotionValueEvent, useScroll, useTransform } from "motion/react";
+import { useCalm } from "@/lib/calm";
 import { Status } from "../ui";
 
 const rows = [
@@ -15,7 +16,7 @@ const rows = [
 /** Pinned while a scan line reads the PO. Scroll position is the reader's place in the document. */
 export function PoCheck() {
   const ref = useRef<HTMLElement>(null);
-  const reduce = useReducedMotion();
+  const reduce = useCalm();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
   const scan = useTransform(scrollYProgress, [0.05, 0.8], [0, 1], { clamp: true });
   const top = useTransform(scan, (v) => `${v * 100}%`);

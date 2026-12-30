@@ -1,12 +1,12 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import dynamic from "next/dynamic";
 import { useT } from "@/lib/i18n";
 import { card } from "./bits";
 
 /** Chart colours follow the CRM palette, so a graph reads as part of the same page. */
-const tones = {
+export const tones = {
   thread: "var(--color-thread)",
   ok: "var(--color-ok)",
   review: "var(--color-review)",
@@ -16,7 +16,11 @@ const tones = {
 export type Tone = keyof typeof tones;
 
 export type Datum = { label: string; value: number; tone?: Tone; note?: string };
-const tick = { fill: "var(--color-ink-soft)", fontSize: 12 };
+
+// The chart library is big, so it loads after the page. Each plot sits in a box of fixed height, so nothing moves when it arrives.
+const ColumnsPlot = dynamic(() => import("./charts-plot").then((m) => m.ColumnsPlot), { ssr: false });
+const RowsPlot = dynamic(() => import("./charts-plot").then((m) => m.RowsPlot), { ssr: false });
+const RingPlot = dynamic(() => import("./charts-plot").then((m) => m.RingPlot), { ssr: false });
 
 /** The chart follows the card's width. A hidden list gives the same values to screen readers. */
 export function ChartCard({ title, note, children, className = "" }: { title: string; note?: string; children: ReactNode; className?: string }) {
@@ -29,25 +33,6 @@ export function ChartCard({ title, note, children, className = "" }: { title: st
     </section>
   );
 }
-
-type TipProps = { active?: boolean; payload?: ReadonlyArray<{ payload?: unknown }>; format: (v: number) => string };
-function Tip({ active, payload, format }: TipProps) {
-  const d = payload?.[0]?.payload as Datum | undefined;
-  if (!active || !d || typeof d.value !== "number") return null;
-  return (
-    <div className="rounded-label bg-ink px-3 py-2 text-sm text-white shadow-lg">
-      <span className="block text-white/80">{d.label}</span>
-      <strong className="type-data block text-base font-semibold">{format(d.value)}</strong>
-      {d.note && <span className="block text-white/80">{d.note}</span>}
-    </div>
-  );
-}
-const tip = (format: (v: number) => string) => {
-  function ChartTip(p: { active?: boolean; payload?: ReadonlyArray<{ payload?: unknown }> }) {
-    return <Tip active={p.active} payload={p.payload} format={format} />;
-  }
-  return ChartTip;
-};
 
 /** A list for screen readers, since the chart itself is hidden from them. */
 function Values({ data, format }: { data: Datum[]; format: (v: number) => string }) {
@@ -63,17 +48,7 @@ export function Columns({ data, format = String, height = 200 }: { data: Datum[]
   return (
     <>
       <div aria-hidden="true" style={{ height }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: 0 }} barCategoryGap="18%">
-            <CartesianGrid vertical={false} stroke="var(--color-line)" strokeDasharray="3 3" />
-            <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: "var(--color-line)" }} tick={tick} interval={0} />
-            <YAxis hide domain={[0, "auto"]} />
-            <Tooltip cursor={{ fill: "var(--color-cloth)", opacity: 0.7 }} content={tip(format) as never} isAnimationActive={false} />
-            <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={40} isAnimationActive={false}>
-              {data.map((d) => <Cell key={d.label} fill={tones[d.tone ?? "thread"]} />)}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
+        <ColumnsPlot data={data} format={format} />
       </div>
       <Values data={data} format={format} />
     </>
@@ -87,17 +62,7 @@ export function Rows({ data, format = String, labelWidth = 132 }: { data: Datum[
   return (
     <>
       <div aria-hidden="true" style={{ height }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} layout="vertical" margin={{ top: 0, right: 12, bottom: 0, left: 0 }} barCategoryGap={9}>
-            <CartesianGrid horizontal={false} stroke="var(--color-line)" strokeDasharray="3 3" />
-            <XAxis type="number" hide />
-            <YAxis type="category" dataKey="label" width={labelWidth} tickLine={false} axisLine={false} tick={tick} />
-            <Tooltip cursor={{ fill: "var(--color-cloth)", opacity: 0.7 }} content={tip(format) as never} isAnimationActive={false} />
-            <Bar dataKey="value" radius={[0, 4, 4, 0]} maxBarSize={22} isAnimationActive={false}>
-              {data.map((d) => <Cell key={d.label} fill={tones[d.tone ?? "thread"]} />)}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
+        <RowsPlot data={data} format={format} labelWidth={labelWidth} />
       </div>
       <Values data={data} format={format} />
     </>
@@ -116,14 +81,7 @@ export function Donut({ data, format = String, center }: { data: Datum[]; format
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:gap-7">
       <div aria-hidden="true" className="relative mx-auto h-40 w-40 shrink-0">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie data={shown} dataKey="value" nameKey="label" innerRadius="64%" outerRadius="94%" paddingAngle={2} strokeWidth={0} startAngle={90} endAngle={-270} isAnimationActive={false}>
-              {shown.map((d) => <Cell key={d.label} fill={fill.get(d)} />)}
-            </Pie>
-            <Tooltip content={tip(format) as never} isAnimationActive={false} />
-          </PieChart>
-        </ResponsiveContainer>
+        <RingPlot data={shown} format={format} colors={shown.map((d) => fill.get(d)!)} />
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
           <span><strong className="type-data block text-2xl font-semibold">{format(total)}</strong><span className="block text-xs text-ink-soft">{center ? t(center) : t("Total")}</span></span>
         </div>

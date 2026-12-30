@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight, GearSix, MagnifyingGlass, Plus, SlidersHorizontal, CalendarBlank, CurrencyInr, Factory, FileText, Checks, ChatsCircle, Wrench, type Icon } from "@phosphor-icons/react";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import dynamic from "next/dynamic";
 import { longDay, useHas, useMe, type Overview, type Role } from "@/lib/crm";
 import { rupees } from "@/lib/money";
 import { useT } from "@/lib/i18n";
@@ -40,6 +40,7 @@ export function Hero({ view, customize }: { view: Role; customize?: () => void }
   </header>;
 }
 
+const ReceiptsPlot = dynamic(() => import("./receipts-plot").then((m) => m.ReceiptsPlot), { ssr: false }); // the chart library is big, so it loads after the page
 const total = (days: MoneyNow["days"]) => days.reduce((sum,d) => sum+d.amount,0);
 const date = (day: string) => new Date(day.slice(0,10)+"T12:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short"});
 
@@ -62,16 +63,7 @@ function Collections({ money }: { money: MoneyNow }) {
     <p className="mt-1 break-words text-4xl font-semibold tracking-[-.05em] tabular-nums sm:text-5xl">{rupees(amount)}</p>
     <p className="mt-2 text-sm text-blue-100/85">{range===7 && previous>0 ? <><span className="mr-2 rounded-md bg-white/10 px-2 py-1 font-semibold text-white">{change>0?"+":""}{change}%</span>{t("vs previous 7 days")}</> : days.length>0 && date(days[0].day)+" – "+date(days[days.length-1].day)}</p>
     <div className="mt-6 h-44 grow text-xs" aria-label={t("Money received")}>
-      {days.some(d=>d.amount) ? <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={days} margin={{top:10,right:10,bottom:0,left:0}}>
-          <defs><linearGradient id="receipts" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#568cff" stopOpacity=".6"/><stop offset="1" stopColor="#3968ff" stopOpacity=".01"/></linearGradient></defs>
-          <CartesianGrid vertical={false} stroke="#ffffff20" strokeDasharray="4 5"/>
-          <XAxis dataKey="day" tickFormatter={date} tickLine={false} axisLine={false} stroke="#b5c2dc" minTickGap={15} tickMargin={10}/>
-          <YAxis tickFormatter={about} width={50} tickLine={false} axisLine={false} stroke="#b5c2dc" tickCount={4}/>
-          <Tooltip labelFormatter={v=>date(String(v))} formatter={v=>[rupees(Number(v)),t("Money received")]} contentStyle={{background:"#10182a",border:"1px solid #374667",borderRadius:12}} itemStyle={{color:"white"}}/>
-          <Area type="monotone" dataKey="amount" stroke="#80adff" strokeWidth={3} fill="url(#receipts)" isAnimationActive={false} activeDot={{r:5}}/>
-        </AreaChart>
-      </ResponsiveContainer> : <p className="grid h-full place-items-center text-blue-100">{t("No payments received in this period.")}</p>}
+      {days.some(d=>d.amount) ? <ReceiptsPlot days={days} /> : <p className="grid h-full place-items-center text-blue-100">{t("No payments received in this period.")}</p>}
     </div>
   </section>;
 }
