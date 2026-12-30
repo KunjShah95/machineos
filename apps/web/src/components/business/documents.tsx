@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DownloadSimple, FilePdf, PaperPlaneTilt } from "@phosphor-icons/react";
+import { DownloadSimple, Printer, FilePdf, PaperPlaneTilt } from "@phosphor-icons/react";
 import { useSWRConfig } from "swr";
 import { api, dayOf, useApi } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
@@ -10,6 +10,8 @@ import { Dialog, Field, field, Loading, primary, Problem, quiet } from "../crm/p
 import { toast } from "../crm/toast";
 import { Empty, Ready } from "./bits";
 
+import { PrintPreview, type Summary } from "./print-preview";
+
 type Kind = "quotes" | "invoices" | "payments" | "proforma" | "sales" | "credits";
 type Doc = { kind: Kind; id: string; number: string; amount: number; at: string };
 type Sendable = { name: string; reachable: boolean; open: boolean; documents: Doc[] };
@@ -17,9 +19,34 @@ type Template = { name: string; language: string; body: string };
 const names: Record<Kind, string> = { quotes: "Quotation", invoices: "Invoice", payments: "Payment receipt", proforma: "Proforma invoice", sales: "Direct sale", credits: "Credit note" };
 const pathOf = (d: Pick<Doc, "kind" | "id">) => d.kind === "proforma" ? `quotes/${d.id}/proforma` : `${d.kind}/${d.id}`;
 
-export function PdfLink({ href, label = "Open PDF" }: { href: string; label?: string }) {
+export function PdfLink({ href, label = "Open PDF", summary }: { href: string; label?: string; summary?: Summary }) {
   const t = useT();
-  return <a href={`/api/${href}/pdf`} target="_blank" rel="noopener" className={quiet}><FilePdf size={20} aria-hidden="true" />{t(label)}</a>;
+  const [show, setShow] = useState(false);
+  const path = `/api/${href}/pdf`;
+  return <>
+    <a href={path} target="_blank" rel="noopener" className={quiet}><FilePdf size={20} aria-hidden="true" />{t(label)}</a>
+    {summary && <button type="button" className={quiet} onClick={() => setShow(true)}><Printer size={20} />{t("Preview")} &middot; {t(summary.kind)}</button>}
+    {summary && show && <PrintPreview path={path} summary={summary} close={() => setShow(false)} />}
+  </>;
+}
+
+/** One paper with everything you can do to it. `auto` opens the preview straight after it is made. */
+export function DocRow({ href, summary, note, auto = false, copies, onSend }: { href: string; summary: Summary; note?: string; auto?: boolean; copies?: boolean; onSend?: () => void }) {
+  const t = useT();
+  const [show, setShow] = useState(auto);
+  const path = `/api/${href}/pdf`, name = t(summary.kind);
+  const one = "flex min-h-11 flex-auto items-center justify-center bg-paper px-2.5 text-[0.95rem] font-medium transition-colors duration-150 hover:bg-cloth focus-visible:-outline-offset-2";
+  return <div>
+    <p className="font-medium">{name}</p>
+    {note && <p className="mt-0.5 text-[0.95rem] leading-snug text-ink-soft">{note}</p>}
+    <div className="mt-1.5 flex flex-wrap gap-px overflow-hidden rounded-label border border-line bg-line">
+      <button type="button" aria-label={`${t("Preview")}: ${name}`} className={one} onClick={() => setShow(true)}>{t("Preview")}</button>
+      <a href={path} target="_blank" rel="noopener" aria-label={`PDF: ${name}`} className={one}>PDF</a>
+      {copies && <a href={`${path}?copies=3`} target="_blank" rel="noopener" aria-label={t("Print 3 copies")} className={one}>{t("3 copies")}</a>}
+      {onSend && <button type="button" aria-label={`${t("Send on WhatsApp")}: ${name}`} className={one} onClick={onSend}>{t("Send")}</button>}
+    </div>
+    {show && <PrintPreview converting={auto && summary.kind === "Invoice"} path={path} summary={summary} close={() => setShow(false)} />}
+  </div>;
 }
 
 /** The same report in each file type. */

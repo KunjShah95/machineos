@@ -9,7 +9,7 @@ export const parts: Record<Part, { label: string; about: string; needs?: Part }>
   orders: { label: "Orders", about: "Purchase order check, job cards with QR codes, loading by scanning and order updates for customers", needs: "quotes" },
   service: { label: "Machines", about: "Machines at customers, QR service requests and service dates" },
   stock: { label: "Stock", about: "Raw material and finished goods, what open orders need, and orders to suppliers", needs: "quotes" },
-  ai: { label: "AI reading", about: "Reads customer messages and purchase orders for you. Their text is sent to an outside AI service", needs: "quotes" },
+  ai: { label: "AI reading", about: "Makes entries from what you say, type or photograph, and reads customer messages and purchase orders. What it reads is sent to an outside AI service", needs: "quotes" },
 };
 export const partKeys = Object.keys(parts) as Part[];
 
@@ -30,7 +30,7 @@ export function toggle(on: Part[], part: Part, want: boolean): Part[] {
 
 /** Which part an API path belongs to. No answer means it is always available. */
 export function partOf(path: string): Part | undefined {
-  if (/^customers\/:id\/inquiry$|^quotes\/:id\/po\/read$/.test(path)) return "ai";
+  if (/^customers\/:id\/inquiry$|^quotes\/:id\/po\/read$|^assist\//.test(path)) return "ai";
   if (/^quotes\/:id\/po(\/|$)/.test(path)) return "orders";
   if (/^machines(\/|$)/.test(path)) return "service";
   if (/^(jobs|dispatches|scan)(\/|$)/.test(path)) return "orders";

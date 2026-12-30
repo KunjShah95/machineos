@@ -21,6 +21,7 @@ import { todayRoutes } from "./today.ts";
 import { chatRoutes, fillGroupAdmins, unreadChats } from "./chats.ts";
 import { sql, tenantDb } from "./db.ts";
 import { inquiryRoutes } from "./inquiry.ts";
+import { assistRoutes } from "./assist.ts";
 import { machineRoutes, publicMachine, requestService } from "./machines.ts";
 import { orderRoutes, publicOrder } from "./orders.ts";
 import { poRoutes } from "./po.ts";
@@ -61,6 +62,7 @@ const routes: Record<string, Handler> = {
   ...accountRoutes,
   ...activityRoutes,
   ...inquiryRoutes,
+  ...assistRoutes,
   ...poRoutes,
   ...orderRoutes,
   ...machineRoutes,
@@ -174,6 +176,23 @@ const routes: Record<string, Handler> = {
     if (!row) throw new HttpError(409, "Someone else already looks after this customer.");
     return { ok: true };
   },
+  "GET customers/:id/timeline": ({ id, user, db }) => db(async (tx) => {
+    must((await tx`select c.id from customers c where c.id = ${id} and ${seesCustomer(tx, user)}`)[0], "customer");
+    const sales = user.parts.includes("quotes") && (user.role === "admin" || user.role === "sales");
+    const books = user.parts.includes("money") && user.role === "admin";
+    return tx`select * from (
+      select 'Task' as kind, t.id, t.title as label, t.created_at as at, null::float8 as amount
+        from tasks t where t.customer_id = ${id} and ${seesTask(tx, user)}
+      union all select 'Quotation', q.id, q.number, q.created_at, q.total::float8
+        from quotes q where ${sales} and q.customer_id = ${id} and q.channel = ''
+      union all select 'Machine', m.id, concat_ws(' / ', m.serial, m.model), m.created_at, null
+        from machines m where ${user.parts.includes("service")} and m.customer_id = ${id} and m.active
+      union all select 'Invoice', i.id, i.number, i.issued_on::timestamptz, i.total::float8
+        from invoices i where ${books} and i.customer_id = ${id} and i.cancelled_at is null
+      union all select 'Payment received', p.id, p.number, p.paid_on::timestamptz, p.amount::float8
+        from payments p join quotes q on q.id = p.quote_id where ${books} and q.customer_id = ${id} and p.voided_at is null
+    ) activity order by at desc, id limit 200`;
+  }),
   "GET customers/:id/messages": ({ id, user, db }) => db(async (tx) => {
     const customer = must((await tx`select c.*, u.name as owner from customers c left join users u on u.id = c.owner_id where c.id = ${id} and ${seesCustomer(tx, user)}`)[0], "customer");
     const messages = await tx`select * from (select m.*, u.name as sender,

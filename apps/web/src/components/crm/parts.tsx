@@ -93,7 +93,7 @@ export function Loading() {
 }
 
 /** With `morph`, the dialog grows out of the element that shares that transition name. */
-export function Dialog({ title, onClose, morph, children }: { title: string; onClose: () => void; morph?: string; children: ReactNode }) {
+export function Dialog({ title, onClose, morph, children, layout }: { layout?: "drawer" | "create"; title: string; onClose: () => void; morph?: string; children: ReactNode }) {
   const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
   // Layout effect, so the open dialog is part of the page transition's "after" picture.
@@ -104,15 +104,15 @@ export function Dialog({ title, onClose, morph, children }: { title: string; onC
     // Next keeps the page you left, hidden. A dialog left open there would block every click on the new page.
     return () => { dialog?.close(); before?.focus?.(); };
   }, []);
-  const panel = <div className="bg-paper p-6 sm:p-8">
-      <div className="mb-5 flex items-center justify-between gap-4">
-        <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+  const panel = <div className={layout ? "flex max-h-[inherit] flex-col overflow-hidden [&_label]:min-w-0 [&_label>span]:text-current" : "bg-paper p-6 sm:p-8"}>
+      <div className={layout ? "flex items-center justify-between gap-4 px-5 py-2 sm:px-7" : "mb-5 flex items-center justify-between gap-4"}>
+        <h2 className={layout === "drawer" ? "text-sm font-semibold uppercase tracking-wide text-ink-soft" : "text-2xl font-semibold tracking-tight"}>{title}</h2>
         <button type="button" aria-label={t("Close")} onClick={onClose} className="grid size-11 place-items-center rounded-label hover:bg-cloth"><X size={22} /></button>
       </div>
       {children}
     </div>;
   return (
-    <dialog ref={ref} onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); onClose(); }} aria-label={title} className="m-auto max-h-[92dvh] w-[min(40rem,94vw)] overflow-y-auto overscroll-contain rounded-2xl bg-paper text-ink shadow-2xl backdrop:bg-ink/35">
+    <dialog ref={ref} onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); onClose(); }} aria-label={title} className={layout === "drawer" ? "m-0 ml-auto h-dvh max-h-dvh w-[min(28rem,100vw)] max-w-full overflow-hidden bg-paper text-ink shadow-2xl backdrop:bg-ink/35 [&>div]:h-full" : layout === "create" ? "m-auto max-h-[94dvh] w-[min(36rem,96vw)] overflow-hidden rounded-xl bg-[#f4faf8] text-[#073d41] shadow-2xl backdrop:bg-ink/35" : "m-auto max-h-[92dvh] w-[min(40rem,94vw)] overflow-y-auto overscroll-contain rounded-2xl bg-paper text-ink shadow-2xl backdrop:bg-ink/35"}>
       {morph ? <ViewTransition name={morph} share="morph" default="none">{panel}</ViewTransition> : panel}
     </dialog>
   );

@@ -76,6 +76,7 @@ describe("customers by role", () => {
   it("refuses every customer route for a customer you can't see", async () => {
     const his = customers.His;
     for (const who of [asha, sunil, meena, stranger]) {
+      assert.equal((await call("GET", `customers/${his}/timeline`, who)).status, 404);
       assert.equal((await call("GET", `customers/${his}/messages`, who)).status, 404);
       assert.equal((await call("POST", `customers/${his}/messages`, who, { text: "hi" })).status, 404);
       assert.equal((await call("POST", `customers/${his}/template`, who, { name: "a", language: "en", body: "", params: [] })).status, 404);
@@ -85,6 +86,7 @@ describe("customers by role", () => {
     }
     await tenantDb(tenant, (tx) => tx`update customers set unread = 3 where id = ${his}`);
     await call("POST", `customers/${his}/seen`, asha);
+    assert.equal((await call("GET", `customers/${his}/timeline`, ravi)).status, 200);
     assert.equal((await call("GET", `customers/${his}/messages`, ravi)).data.customer.unread, 3);
   });
   it("lets service read and reply on their jobs, without the sales stage or edits", async () => {

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
-import { FileText, Kanban, Plus, QrCode, SidebarSimple, SquaresFour, Storefront, UserPlus, UsersThree } from "@phosphor-icons/react";
+import { FileText, Kanban, Microphone, Plus, QrCode, SidebarSimple, SquaresFour, Storefront, UserPlus, UsersThree } from "@phosphor-icons/react";
 import { useHas, useMe, viewable, api, roles, useApi, useOverview, useView, type Me, type Role } from "@/lib/crm";
 import { useLang, useT } from "@/lib/i18n";
 import { drafts, useKeptScroll } from "@/lib/keep";
@@ -11,6 +11,7 @@ import { useStored } from "@/lib/stored";
 import { FindDialog } from "../business/factory";
 import { Dialog, Problem } from "./parts";
 import { pagesFor, type Page } from "./menu";
+import { AssistDialog } from "./assist";
 import { Confirmer } from "./confirm";
 import { LanguagePicker } from "./language";
 import { NoticePopups } from "./notices";
@@ -57,6 +58,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [adding, setAdding] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [listing, setListing] = useState(false);
+  const [telling, setTelling] = useState(false);
   useEffect(() => { const scan = () => setScanning(true); window.addEventListener("crm:scan", scan); return () => window.removeEventListener("crm:scan", scan); }, []);
   const router = useRouter();
   const { view, canSwitch, setView } = useView();
@@ -99,6 +101,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <button type="button" aria-label={t("New")} title={slim ? t("New") : undefined} onClick={() => setAdding(true)} className={`inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-thread font-semibold text-white shadow-[0_1px_2px_rgb(18_22_31/0.16)] transition-[background-color,transform] duration-150 hover:bg-thread-deep active:scale-[0.98] ${slim ? "w-full px-0" : "px-4"}`}><Plus size={17} weight="bold" aria-hidden="true" />{!slim && t("New")}</button>
           <SearchButton slim={slim} />
         </div>
+        {has("ai") && <button type="button" aria-label={slim ? t("Tell the app") : undefined} title={slim ? t("Tell the app") : undefined} onClick={() => setTelling(true)} className="mt-1.5 inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-thread-tint font-semibold text-thread-deep transition-[background-color,color,transform] duration-150 hover:bg-thread hover:text-white active:scale-[0.98]"><Microphone size={19} weight="fill" aria-hidden="true" />{!slim && t("Tell the app")}</button>}
         {!slim && canSwitch && <div className="mt-2"><ViewSwitcher /></div>}
         <nav aria-label="Main" className="-mx-1 mt-2.5 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-2">
           {groups.map((g, gi) => (
@@ -133,9 +136,12 @@ export function Shell({ children }: { children: ReactNode }) {
       <Confirmer />
       <NoticePopups />
       {scanning && <FindDialog onClose={() => setScanning(false)} />}
+      {telling && <AssistDialog onClose={() => setTelling(false)} />}
       {adding && (
         <Dialog title={t("Add new")} onClose={() => setAdding(false)}>
           <div className="grid gap-3">
+            {has("ai") ? <button type="button" onClick={() => { setAdding(false); setTelling(true); }} className="flex min-h-20 items-center gap-4 rounded-label bg-thread px-5 py-3 text-left text-white transition-colors hover:bg-thread-deep"><Microphone size={28} weight="fill" className="shrink-0" aria-hidden="true" /><span><strong className="block text-xl font-semibold">{t("Tell the app")}</strong><span className="block text-base leading-snug">{t("Speak, paste or take a photo. The forms fill themselves.")}</span></span></button>
+              : me?.role === "admin" && <Link href="/settings" onClick={() => setAdding(false)} transitionTypes={["nav-forward"]} className="rounded-label bg-thread-tint px-5 py-3 text-base font-medium text-thread-deep hover:underline">{t("Tired of typing? Switch on AI reading in Settings, then speak or take a photo.")}</Link>}
             <Link href="/tasks?add=1" onClick={() => setAdding(false)} transitionTypes={["nav-forward"]} className={choice}><Kanban size={28} className="text-thread" aria-hidden="true" />{t("Task")}</Link>
             <Link href="/inbox?new=1" onClick={() => setAdding(false)} transitionTypes={["nav-forward"]} className={choice}><UsersThree size={28} className="text-thread" aria-hidden="true" />{t("Team chat or group")}</Link>
             {sells && <Link href="/customers?add=1" onClick={() => setAdding(false)} transitionTypes={["nav-forward"]} className={choice}><UserPlus size={28} className="text-thread" aria-hidden="true" />{t("Customer")}</Link>}

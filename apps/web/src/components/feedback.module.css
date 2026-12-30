@@ -1,0 +1,41 @@
+﻿.stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: .25rem .55rem;
+  border: 3px double currentColor;
+  border-radius: .35rem;
+  font-size: .8rem;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  transform: rotate(-4deg);
+}
+.flip {
+  display: grid;
+  perspective: 480px;
+  font-weight: 700;
+}
+.flip > span { grid-area: 1 / 1; backface-visibility: hidden; }
+.flip > span:first-child { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .stamp { animation: press .36s ease-out both; }
+  @keyframes press {
+    from { opacity: 0; transform: scale(1.35) rotate(-10deg); }
+    60% { opacity: 1; transform: scale(.93) rotate(-4deg); }
+    82% { transform: scale(1.04) rotate(-4deg); }
+  }
+  .flip > span:first-child { visibility: visible; animation: turn-away .32s ease-in both; }
+  .flip > span:last-child { animation: turn-in .4s .32s ease-out both; }
+  @keyframes turn-away { to { transform: rotateX(90deg); } }
+  @keyframes turn-in { from { transform: rotateX(-90deg); } }
+  .settled { animation: settle .35s ease-out; }
+  @keyframes settle {
+    from { transform: translateY(-4px) scale(.98); }
+    55% { transform: translateY(1px) scale(1.006); }
+  }
+  .tick { stroke-dasharray: 1; animation: draw .38s .08s ease-out both; }
+  @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+}

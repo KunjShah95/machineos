@@ -219,7 +219,7 @@ export const factoryRows: [string, string, string][] = [
   ["Machines at customers, QR service requests and service dates", "ग्राहकों के पास मशीनें, QR से सर्विस रिक्वेस्ट और सर्विस की तारीख़ें", "ગ્રાહકો પાસેનાં મશીનો, QR થી સર્વિસ વિનંતી અને સર્વિસની તારીખો"],
   ["Raw material, what open orders need, and orders to suppliers", "कच्चा माल, खुले ऑर्डर की ज़रूरत, और सप्लायर को ऑर्डर", "કાચો માલ, ખુલ્લા ઓર્ડરની જરૂર, અને સપ્લાયરને ઓર્ડર"],
   ["AI reading", "AI से पढ़ना", "AI વાંચન"],
-  ["Reads customer messages and purchase orders for you. Their text is sent to an outside AI service", "ग्राहकों के मैसेज और परचेज़ ऑर्डर आपके लिए पढ़ता है। उनका टेक्स्ट बाहर की AI सेवा को भेजा जाता है", "ગ્રાહકોના મેસેજ અને પરચેઝ ઓર્ડર તમારા માટે વાંચે છે. તેમનું લખાણ બહારની AI સેવાને મોકલાય છે"],
+  ["Makes entries from what you say, type or photograph, and reads customer messages and purchase orders. What it reads is sent to an outside AI service", "आप जो बोलें, लिखें या फ़ोटो लें उससे एंट्री बनाता है, और ग्राहकों के मैसेज और परचेज़ ऑर्डर पढ़ता है। जो पढ़ता है वह बाहर की AI सेवा को भेजा जाता है", "તમે જે બોલો, લખો કે ફોટો લો તેમાંથી એન્ટ્રી બનાવે છે, અને ગ્રાહકોના મેસેજ અને પરચેઝ ઓર્ડર વાંચે છે. જે વાંચે છે તે બહારની AI સેવાને મોકલાય છે"],
   ["Purchase orders to check", "जाँचने वाले परचेज़ ऑर्डर", "તપાસવાના પરચેઝ ઓર્ડર"],
   ["The purchase order from {who} changed something", "{who} के परचेज़ ऑर्डर में कुछ बदला है", "{who} ના પરચેઝ ઓર્ડરમાં કંઈક બદલાયું છે"],
   ["Late orders", "देर वाले ऑर्डर", "મોડા ઓર્ડર"],

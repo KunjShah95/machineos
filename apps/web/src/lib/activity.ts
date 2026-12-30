@@ -34,7 +34,7 @@ export const activities: Record<string, readonly [label: string, subject?: Subje
 export const unlogged = [
   "POST customers/:id/messages", "POST customers/:id/files", "POST customers/:id/template", "POST customers/:id/template-file", "POST customers/:id/seen", "POST tasks/:id/files",
   "POST chats/:id/messages", "POST chats/:id/files", "POST chats/:id/seen", "POST notices/seen", "PUT notices/off",
-  "POST customers/:id/inquiry", "POST quotes/:id/po/read", "POST quotes/:id/po/file",
+  "POST customers/:id/inquiry", "POST quotes/:id/po/read", "POST assist/read", "POST quotes/:id/po/file",
   "POST dispatches/:id/scan", "POST dispatches/:id/items", "POST dispatches/:id/remove",
   "POST auth/two-step/start", "POST auth/confirm", "POST auth/verify",
 ];

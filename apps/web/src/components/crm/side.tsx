@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useDeferredValue, useEffect, useState } from "react";
-import { CaretDown, Kanban, MagnifyingGlass, PushPin, SignOut, type Icon } from "@phosphor-icons/react";
+import { CaretDown, FileText, Wrench, Kanban, MagnifyingGlass, PushPin, SignOut, type Icon } from "@phosphor-icons/react";
 import { useApi, useHas, useView, type Customer, type Me, type Task } from "@/lib/crm";
 import { useT } from "@/lib/i18n";
 import { readStored, useStored, writeStored } from "@/lib/stored";
@@ -98,27 +98,42 @@ function Finder({ onDone }: { onDone: () => void }) {
   const has = useHas();
   const { view } = useView();
   const [text, setText] = useState("");
+  const [selected, setSelected] = useState("");
   const q = useDeferredValue(text.trim());
   const { data: customers, error } = useApi<Customer[]>(q ? `customers?q=${encodeURIComponent(q)}` : null);
   const { data: tasks } = useApi<Task[]>("tasks");
   const typed = q.toLowerCase().split(/\s+/).filter((w) => !filler.has(w)), every = (s: string) => !!typed.length && typed.every((w) => s.toLowerCase().includes(w)), some = (s: string) => typed.some((w) => w.length > 2 && s.toLowerCase().includes(w));
   const does = view ? actionsFor(view, has) : [], pages = view ? pagesFor(view, has) : [];
+  const records = q.length >= 2;
+  const { data: machines } = useApi<{ id: string; serial: string; model: string }[]>(records && pages.some((p) => p.href === "/machines") ? `machines?q=${encodeURIComponent(q)}` : null);
+  const { data: quotes } = useApi<{ id: string; number: string; customer: string; company: string }[]>(records && pages.some((p) => p.href === "/quotes") ? "quotes" : null);
   const actionText = (a: (typeof does)[number]) => `${a.label} ${t(a.label)} ${a.words}`, pageText = (p: (typeof pages)[number]) => `${p.label} ${t(p.label)} ${p.words}`;
   /* "send a bill" matches no single line in full, so then any of the words will do. */
   const fits = does.some((a) => every(actionText(a))) || pages.some((p) => every(pageText(p))) ? every : some;
   const doing: Hit[] = does.filter((a) => !q || fits(actionText(a))).map((a) => ({ key: a.key, href: a.href, name: t(a.label), note: "", icon: a.icon }));
   const going: Hit[] = pages.filter((p) => q && fits(pageText(p))).map((p) => ({ key: p.href, href: p.href, name: t(p.label), note: t(p.about), icon: p.icon }));
   const people: Hit[] = !q ? [] : [
+    ...(machines ?? []).slice(0, 4).map((m) => ({ key: m.id, href: `/machines?m=${m.id}`, name: m.serial, note: m.model, icon: Wrench })),
+    ...(quotes ?? []).filter((x) => every([x.number, x.customer, x.company].join(" "))).slice(0, 4).map((x) => ({ key: x.id, href: `/quotes?q=${x.id}`, name: x.number, note: x.company || x.customer, icon: FileText })),
     ...(customers ?? []).slice(0, 6).map((c) => ({ key: c.id, href: hrefOf({ kind: "c", id: c.id }), name: c.name, note: c.company })),
     ...(tasks ?? []).filter((x) => `${x.title} ${x.customer ?? ""}`.toLowerCase().includes(q.toLowerCase())).slice(0, 6).map((x) => ({ key: x.id, href: hrefOf({ kind: "t", id: x.id }), name: x.title, note: x.customer ?? "", icon: Kanban })),
   ];
   const hits = [...doing, ...going, ...people];
+  const active = Math.max(0, hits.findIndex((h) => h.key === selected));
   const pick = (h: Hit) => { onDone(); if (h.href) router.push(h.href, { transitionTypes: forward }); else openScanner(); };
   return (
-    <form role="search" onSubmit={(e) => { e.preventDefault(); if (hits[0] && q) pick(hits[0]); }}>
-      <input autoFocus type="search" value={text} onChange={(e) => setText(e.target.value)} aria-label={t("What do you want to do?")} placeholder={t("Type bill, payment, or a name")} className={`${field} text-lg!`} />
-      <ul className="mt-3 min-h-60">
-        {hits.map((h) => { const I = h.icon; return <li key={h.key}><button type="button" onClick={() => pick(h)} className="flex min-h-14 w-full items-center gap-3.5 rounded-label px-2 py-1.5 text-left hover:bg-cloth focus-visible:bg-cloth">{I ? <span className="grid size-10 shrink-0 place-items-center rounded-full bg-thread-tint text-thread-deep"><I size={21} aria-hidden="true" /></span> : <Avatar name={h.name} />}<span className="min-w-0"><strong className="block truncate font-semibold">{h.name}</strong>{h.note && <span className="block truncate text-ink-soft">{h.note}</span>}</span></button></li>; })}
+    <form role="search" onSubmit={(e) => { e.preventDefault(); if (hits[active] && q === text.trim()) pick(hits[active]); }}>
+      <input autoFocus type="search" aria-describedby="finder-selection" value={text} onChange={(e) => { setText(e.target.value); setSelected(""); }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || !hits.length || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+          e.preventDefault();
+          const next = (active + (e.key === "ArrowDown" ? 1 : -1) + hits.length) % hits.length;
+          setSelected(hits[next].key);
+          document.getElementById(`finder-hit-${next}`)?.scrollIntoView({ block: "nearest" });
+        }} aria-label={t("What do you want to do?")} placeholder={t("Type bill, payment, or a name")} className={`${field} text-lg!`} />
+      <span id="finder-selection" className="sr-only" role="status">{hits[active]?.name} {hits[active]?.note}</span>
+      <ul className="mt-3 max-h-[55dvh] overflow-y-auto">
+        {hits.map((h, i) => { const I = h.icon; return <li key={h.key} id={`finder-hit-${i}`} className={active === i ? "rounded-label bg-thread-tint" : undefined}><button aria-current={active === i} type="button" onClick={() => pick(h)} className="flex min-h-14 w-full items-center gap-3.5 rounded-label px-2 py-1.5 text-left hover:bg-cloth focus-visible:bg-cloth">{I ? <span className="grid size-10 shrink-0 place-items-center rounded-full bg-thread-tint text-thread-deep"><I size={21} aria-hidden="true" /></span> : <Avatar name={h.name} />}<span className="min-w-0"><strong className="block truncate font-semibold">{h.name}</strong>{h.note && <span className="block truncate text-ink-soft">{h.note}</span>}</span></button></li>; })}
         {q && customers && !hits.length && <li className="p-3 text-ink-soft">{t("Nothing found. Try part of the name or the phone number.")}</li>}
       </ul>
       <Problem>{error && t(error.message)}</Problem>

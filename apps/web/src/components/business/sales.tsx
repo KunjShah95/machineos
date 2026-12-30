@@ -41,9 +41,9 @@ function List() {
       const groups: Record<string, Sale[]> = { all, unpaid: live.filter((s) => left(s) > 0), send: live.filter((s) => s.stage && s.stage !== "dispatched" && s.stage !== "installed") }, rows = groups[show], picked = all.find((s) => s.id === open);
       const [y, m] = now.split("-").map(Number);
       const byMonth = Array.from({ length: 6 }, (_, i) => new Date(y, m - 1 - (5 - i), 1)).map((d) => ({ label: d.toLocaleDateString("en-IN", { month: "short" }), value: live.filter((s) => day(s.created_at).startsWith(d.toLocaleDateString("en-CA").slice(0, 7))).reduce((n, s) => n + s.total - s.credited, 0) }));
-      return <div className="max-w-[88rem] space-y-5 p-4 lg:p-6">
+      return <div className="flex max-w-[88rem] flex-col gap-5 p-4 lg:p-6">
         <Figures items={[[t("Sold today"), sum(live.filter((s) => day(s.created_at) === now))], [t("Sold this month"), sum(live.filter((s) => day(s.created_at).startsWith(now.slice(0, 7))))], [t("Still to collect"), rupees(live.reduce((n, s) => n + left(s), 0))], [t("To deliver"), String(groups.send.length)]]} />
-        {byMonth.some((d) => d.value > 0) && <ChartCard title={t("Sales by month")} note={t("Direct sales over the last 6 months.")}><Columns data={byMonth} format={rupees} /></ChartCard>}
+        {byMonth.some((d) => d.value > 0) && <ChartCard className="max-sm:order-last" title={t("Sales by month")} note={t("Direct sales over the last 6 months.")}><Columns data={byMonth} format={rupees} /></ChartCard>}
         <div className="overflow-x-auto"><Tabs value={show} onChange={setShow} options={[["all", t("All"), all.length], ["unpaid", t("Not paid"), groups.unpaid.length], ["send", t("To deliver"), groups.send.length]]} /></div>
         <div className={`${card} overflow-hidden`}>{rows.length ? <ul className="divide-y divide-line">{rows.map((s) => (
           <li key={s.id}><button type="button" onClick={() => setOpen(s.id)} className="flex min-h-18 w-full items-center gap-4 px-4 py-3 text-left transition-colors duration-150 hover:bg-cloth/70 active:bg-cloth sm:px-5"><span className="min-w-0 flex-1"><strong className="block truncate font-semibold text-ink">{s.customer}</strong><span className="block truncate text-[0.9375rem] text-ink-soft">{[t(s.channel), s.channel_ref || s.number, dayOf(s.created_at), what(s)].join(", ")}</span></span>
@@ -72,7 +72,7 @@ function SaleDialog({ s, stage, changed, onClose }: { s: Sale; stage: string | n
     <p className="mt-3 flex items-baseline justify-between"><span className="font-semibold">{t("Total")}</span><span className="type-data text-2xl font-semibold">{rupees(s.total)}</span></p>
     {s.credited > 0 && <p className="text-right text-ink-soft">{t("Credit notes")} {rupees(s.credited)}</p>}{left(s) > 0 && <p className="text-right font-medium text-review">{t("Still to pay")} {rupees(left(s))}</p>}
     <div className="mt-5 flex flex-wrap gap-2">
-      <PdfLink href={`sales/${s.id}`} label={s.invoice_id ? "Open invoice" : "Open sales order"} />
+      <PdfLink href={`sales/${s.id}`} summary={s.invoice_id ? { kind: "Invoice", reference: s.number, customer: s.customer, total: s.total, cancelled: s.status === "lost" } : undefined} label={s.invoice_id ? "Open invoice" : "Open sales order"} />
       {s.status !== "lost" && <button type="button" className={quiet} onClick={() => setThen("send")}><PaperPlaneTilt size={20} aria-hidden="true" />{t("Send on WhatsApp")}</button>}
       {books && left(s) > 0 && <button type="button" className={primary} onClick={() => setThen("pay")}>{t("Record payment")}</button>}
       {books && !s.invoice_id && s.status !== "lost" && <button type="button" className={soft} onClick={() => api(`quotes/${s.id}/invoice`, "POST", { due_days: 0 }).then(() => { toast(t("Invoice made")); close(); }, (e) => setError(e.message))}>{t("Make invoice")}</button>}

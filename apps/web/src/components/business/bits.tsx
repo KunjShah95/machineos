@@ -12,7 +12,7 @@ export type Product = { id: string; name: string; unit: string; about: string; h
 export type Company = { legal_name: string; address: string; gstin: string; state_code: string; bank: string; terms: string; upi: string; lut_no: string; min_margin: number; closed_through: string | null; has_logo: boolean };
 export type Party = { name: string; company: string; address: string; city: string; phone: string | null; gstin: string; state_code: string };
 export type Quotation = {
-  id: string; number: string; customer_id: string; customer: string; company: string; author: string; status: "draft" | "sent" | "accepted" | "lost"; export: boolean; blocked: boolean;
+  id: string; number: string; customer_id: string; customer: string; company: string; author: string; status: "draft" | "sent" | "accepted" | "lost"; export: boolean; blocked: boolean; approved?: boolean;
   lines: Line[]; charges: Charge[]; ship_to: ShipTo | null; revision: number; channel: string; credited: number;
   taxable: number; gst: number; round_off: number; total: number; cost?: number; paid: number; notes: string; terms: Terms; lost_reason: string; valid_until: string; created_at: string; invoice_id: string | null;
 };
@@ -26,6 +26,8 @@ export type Credit = { id: string; number: string; reason: string; total: number
 export const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 export const inDays = (n: number) => new Date(Date.parse(today()) + n * 864e5).toISOString().slice(0, 10);
 export const card = "rounded-2xl border border-line bg-paper shadow-[0_1px_2px_rgb(18_22_31/0.04)]";
+/** A lesser action, one line in a list. */
+export const row = "flex min-h-11 w-full items-center gap-3 rounded-label px-2 text-left text-base font-medium transition-colors duration-150 hover:bg-cloth [&>svg]:shrink-0 [&>svg]:text-ink-soft";
 export const amount = "type-data shrink-0 text-right font-semibold tabular-nums";
 const tones = { ok: "bg-ok-tint text-ok", wait: "bg-review-tint text-review", bad: "bg-block-tint text-block", plain: "bg-cloth-deep text-ink-soft", blue: "bg-thread-tint text-thread-deep" };
 export function Pill({ tone, children }: { tone: keyof typeof tones; children: ReactNode }) {

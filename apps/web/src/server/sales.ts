@@ -17,7 +17,7 @@ const buyerIn = z.object({ name: word(200), phone: word(30).transform(fullPhone)
 /** Prices here are what the customer pays, with GST in them. */
 const saleIn = z.object({
   customer_id: z.uuid().nullable().default(null), buyer: buyerIn.nullable().default(null), channel: z.enum(channels), ref: word(80),
-  lines: z.array(z.object({ product_id: z.uuid().nullable(), name: z.string().trim().min(1).max(200), hsn: word(8), unit: z.string().refine((v) => v in units, "choose a unit").default("Nos"), qty: quantity, price: paise.min(1), gst_pct: pct, discount_pct: z.number().min(0).max(100).default(0) })).min(1).max(50),
+  lines: z.array(z.object({ product_id: z.uuid().nullable(), name: z.string().trim().min(1).max(200), about: word(2000), hsn: word(8), unit: z.string().refine((v) => v in units, "choose a unit").default("Nos"), qty: quantity, price: paise.min(1), gst_pct: pct, discount_pct: z.number().min(0).max(100).default(0) })).min(1).max(50),
   charges: z.array(z.object({ name: z.string().trim().min(1).max(80), amount: paise.min(1), gst_pct: pct })).max(10).default([]),
   deliver: z.boolean(), ship_to: shipIn, promised_on: z.iso.date().nullable().default(null), invoice: z.boolean(), due_days: z.number().int().min(0).max(365).default(0),
   paid: z.object({ amount: paise.min(1), method: z.enum(payMethods), note: word(200) }).nullable().default(null), notes: word(2000),

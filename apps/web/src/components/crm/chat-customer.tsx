@@ -13,6 +13,7 @@ import { Messages } from "./chat-messages";
 import { CustomerFacts, EditCustomer } from "./customer-form";
 import { MediaInput } from "./new-template";
 import { drafts } from "@/lib/keep";
+import { CustomerTimeline } from "./customer-timeline";
 import { InquiryDialog } from "./inquiry";
 import { PinButton } from "./side";
 import { Dialog, Field, field, Loading, primary, Problem, quiet, soft, StagePill } from "./parts";
@@ -38,8 +39,9 @@ export function CustomerChat({ id, known }: { id: string; known?: Customer }) {
   const closes = data?.window_closes_at;
   const file = async (f: File) => { if (await ask(t("Send {name} to {who}?", { name: f.name, who: c.name }), t("Send"), true)) chat.act(() => upload(`customers/${id}/files`, f)); };
   const relist = () => { mutate(); refresh((k) => typeof k === "string" && (k.startsWith("customers?") || k.startsWith("overview"))); };
-  const details = me.role === "service" ? <CustomerFacts customer={c} /> : <EditCustomer key={c.owner_id} customer={c} onSaved={relist} />;
+  const editor = me.role === "service" ? <CustomerFacts customer={c} /> : <EditCustomer key={c.owner_id} customer={c} onSaved={relist} />;
 
+  const details = <><CustomerTimeline key={id} id={id} messages={data?.messages ?? []} />{editor}</>;
   return (
     <>
       <section data-open-chat aria-label={`Chat with ${c.name}`} className="flex min-w-0 flex-1 flex-col">

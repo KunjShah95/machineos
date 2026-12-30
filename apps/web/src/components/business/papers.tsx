@@ -1,5 +1,7 @@
 "use client";
 
+import feedback from "../feedback.module.css";
+
 import { useState } from "react";
 import { useSWRConfig } from "swr";
 import { Plus, Trash } from "@phosphor-icons/react";
@@ -8,7 +10,6 @@ import { useT } from "@/lib/i18n";
 import { chargeNames, lineTaxable, payMethods, rupees, states, toPaise, units, withCharges, type Charge, type ShipTo } from "@/lib/money";
 import { Dialog, Field, field, Problem, quiet, Saver, soft } from "../crm/parts";
 import { amount, Pill, Ready, today, type Credit, type Invoice } from "./bits";
-import { PdfLink } from "./documents";
 import { TravelFields } from "./load";
 import { ask } from "../crm/confirm";
 
@@ -103,4 +104,14 @@ export function CreditList({ i, onSend, changed }: { i: Invoice; onSend: (c: Cre
         : <button type="button" className={`${quiet} mt-1`} onClick={() => setPaying(c.id)}>{t("You owe the customer {amount}. Record paying it back", { amount: rupees(can) })}</button>)}</li>;
   })}</ul><Problem>{error && t(error)}</Problem></section> : null}</Ready>;
 }
-export const InvoicePdf = ({ id }: { id: string }) => { const t = useT(); return <><PdfLink href={`invoices/${id}`} /><a href={`/api/invoices/${id}/pdf?copies=3`} target="_blank" rel="noopener" className={quiet}>{t("Print 3 copies")}</a></>; };
+/** How much of a bill has come in. */
+export function Balance({ total, paid, credited, left }: { total: number; paid: number; credited: number; left: number }) {
+  const t = useT();
+  const rows: [string, number][] = [["Received", paid], ...(credited > 0 ? [["Credit notes", credited] as [string, number]] : [])];
+  return <div className="rounded-label bg-cloth p-3">
+    {total > 0 && paid >= total && left === 0 && <div className="mb-3 flex justify-end"><span className={`${feedback.stamp} text-ok`}>{t("Paid")}</span></div>}
+    <dl className="space-y-1">{rows.map(([l, v]) => <div key={l} className="flex justify-between gap-3 text-ink-soft"><dt>{t(l)}</dt><dd className="type-data">{rupees(v)}</dd></div>)}
+      <div className="flex justify-between gap-3 font-semibold"><dt>{t("Still to pay")}</dt><dd className="type-data">{rupees(left)}</dd></div></dl>
+    <div aria-hidden="true" className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-ok motion-safe:transition-[width] motion-safe:duration-500" style={{ width: `${total > 0 ? Math.min(100, Math.max(0, ((total - left) / total) * 100)) : 0}%` }} /></div>
+  </div>;
+}

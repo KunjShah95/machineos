@@ -197,3 +197,20 @@ input[type="range"] { accent-color: var(--color-thread); }
   }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+@media print {
+  body:has(dialog[open] [data-machine-label]) :not(:has([data-machine-label]), [data-machine-label], [data-machine-label] *) {
+    display: none !important;
+  }
+  body:has(dialog[open] [data-machine-label]) :has([data-machine-label]) {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    height: auto !important;
+    box-shadow: none !important;
+  }
+  dialog:has([data-machine-label])::backdrop { background: transparent; }
+  [data-machine-label] { width: 60mm; break-inside: avoid; }
+}

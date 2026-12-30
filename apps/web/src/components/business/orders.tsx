@@ -60,7 +60,7 @@ export function Orders() {
         const byStage = orderStages.map((s) => ({ label: t(shortStage[s]), value: all.filter((o) => o.stage === s).length, tone: s === "dispatched" || s === "installed" ? "ok" as const : "thread" as const, note: stageNames[s][lang] }));
 
         return (
-          <div className="max-w-[88rem] space-y-5 p-4 lg:p-6">
+          <div className="flex max-w-[88rem] flex-col gap-5 p-4 lg:p-6">
             <Figures
               items={[
                 [t("In progress"), String(groups.open.length)],
@@ -69,7 +69,7 @@ export function Orders() {
                 [t("Stopped"), String(stopped), stopped > 0],
               ]}
             />
-            {all.length > 0 && <ChartCard title={t("Orders by stage")} note={t("All orders, wherever they are now.")}><Columns data={byStage} format={String} /></ChartCard>}
+            {all.length > 0 && <ChartCard className="max-sm:order-last" title={t("Orders by stage")} note={t("All orders, wherever they are now.")}><Columns data={byStage} format={String} /></ChartCard>}
             <div className={`grid items-start gap-5 ${id ? "xl:grid-cols-[minmax(0,1fr)_29rem]" : ""}`}>
               <div className="min-w-0 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -297,6 +297,17 @@ function Move({ o, after }: { o: Full; after: (problem: string) => void }) {
   return (
     <form onSubmit={save} className="space-y-4 rounded-2xl bg-cloth p-4 sm:p-5">
       <p>{t("Now")}: <strong>{stageNames[o.stage][mine]}</strong></p>
+      <div className="relative">
+        <div aria-hidden="true" className="absolute inset-x-[7%] top-4 h-1 rounded-full bg-line">
+          <div className="h-full rounded-full bg-ok motion-safe:transition-[width] motion-safe:duration-500" style={{ width: `${100 * orderStages.indexOf(o.stage) / (orderStages.length - 1)}%` }} />
+        </div>
+        <div className="relative grid grid-cols-7">
+          {orderStages.map((s, i) => <button key={s} type="button" title={stageNames[s][mine]} aria-label={stageNames[s][mine]} aria-current={s === o.stage ? "step" : undefined} aria-pressed={s === stage} disabled={s === o.stage || state.busy} onClick={() => setStage(s)} className="flex min-h-11 min-w-0 flex-col items-center gap-2 py-0.5 text-xs">
+            <span className={`grid aspect-square w-8 max-w-[88%] place-items-center rounded-full border-2 font-semibold motion-safe:transition-transform ${s === stage ? "scale-110 border-thread bg-thread text-white" : i <= orderStages.indexOf(o.stage) ? "border-ok bg-ok-tint text-ok" : "border-line bg-paper"}`}>{i + 1}</span>
+            <span className="hidden max-w-full truncate sm:block">{t(shortStage[s])}</span>
+          </button>)}
+        </div>
+      </div>
       <Field label={t("Move to")}><select required value={stage} onChange={(e) => setStage(e.target.value as OrderStage)} className={field}><option value="">{t("Choose a stage")}</option>{orderStages.filter((s) => s !== o.stage).map((s) => <option key={s} value={s}>{stageNames[s][mine]}</option>)}</select></Field>
       {stage === "dispatched" && <div className="grid grid-cols-2 gap-4"><Field label={t("Transporter")}><input value={sent.transporter} maxLength={120} onChange={(e) => setSent({ ...sent, transporter: e.target.value })} className={field} /></Field><Field label={t("LR number")}><input value={sent.lr_no} maxLength={60} onChange={(e) => setSent({ ...sent, lr_no: e.target.value })} className={field} /></Field></div>}
       <Field label={t("Note for your team")}><input name="note" maxLength={500} className={field} /></Field>

@@ -37,7 +37,7 @@ export function Machines() {
           <button type="button" className={primary} onClick={() => setAdding(true)}><Plus size={20} weight="bold" aria-hidden="true" />{t("Add machine")}</button>
         </div>
       </PageHead>
-      <div className="max-w-[88rem] space-y-5 p-4 lg:p-6">
+      <div className="flex max-w-[88rem] flex-col gap-5 p-4 lg:p-6">
         <Ready from={list}>{(all) => {
           const groups: Record<string, Machine[]> = { all, due: all.filter(dueSoon), open: all.filter((m) => m.open) }, rows = groups[show];
           const overdue = all.filter((m) => !!m.next_service_on && isLate(m.next_service_on)).length;
@@ -54,7 +54,7 @@ export function Machines() {
               [t("Overdue"), String(overdue), overdue > 0],
               [t("Open requests"), String(groups.open.length), groups.open.length > 0],
             ]} />
-            {all.some((m) => m.next_service_on) && <ChartCard title={t("Service schedule")} note={t("When each machine is next due for service.")}><Donut data={schedule} format={String} center={t("Machines")} /></ChartCard>}
+            {all.some((m) => m.next_service_on) && <ChartCard className="max-sm:order-last" title={t("Service schedule")} note={t("When each machine is next due for service.")}><Donut data={schedule} format={String} center={t("Machines")} /></ChartCard>}
             <div className="overflow-x-auto"><Tabs value={show} onChange={setShow} options={[["all", t("All"), all.length], ["due", t("Service due"), groups.due.length], ["open", t("Open requests"), groups.open.length]]} /></div>
             <div className={`${card} overflow-hidden`}>{rows.length ? <ul className="divide-y divide-line">{rows.map((m) => (
               <li key={m.id}><Link href={`/machines?m=${m.id}`} scroll={false} className="flex min-h-18 items-center gap-4 px-4 py-3 transition-colors duration-150 hover:bg-cloth/70 active:bg-cloth sm:px-5">
@@ -102,6 +102,7 @@ function MachineDialog({ id, changed, onClose }: { id: string; changed: () => vo
   const t = useT();
   const me = useMe();
   const machine = useApi<Full>(`machines/${id}`);
+  const [qrReady, setQrReady] = useState(false);
   const [editing, setEditing] = useState(false);
   const refresh = () => { machine.mutate(); changed(); };
   if (editing && machine.data) return <MachineForm m={machine.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); refresh(); }} />;
@@ -111,8 +112,15 @@ function MachineDialog({ id, changed, onClose }: { id: string; changed: () => vo
         <div className="flex flex-col gap-5 sm:flex-row">
           <dl className="flex-1 space-y-2">{([["Model", m.model], ["Customer", [m.customer, m.company].filter(Boolean).join(", ")], ["Installed on", m.installed_on && fullDay(m.installed_on)], ["Warranty until", m.warranty_until && fullDay(m.warranty_until)], ["Next service", m.next_service_on && dueDay(m.next_service_on)]] as const).filter(([, v]) => v).map(([k, v]) => <div key={k}><dt className="text-sm text-ink-soft">{t(k)}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
           <div className="w-44 shrink-0 text-center">
-            {/* eslint-disable-next-line @next/next/no-img-element -- made on the fly behind the session cookie */}
-            <img src={`/api/machines/${id}/qr`} alt={t("QR code for {name}", { name: m.serial })} width={176} height={176} className="rounded-label border border-line" />
+            <div data-machine-label className="rounded-xl border border-line bg-white p-2 text-black">
+              <p className="text-xs font-semibold uppercase tracking-wider">{t("Machine passport")}</p>
+              {/* eslint-disable-next-line @next/next/no-img-element -- made on the fly behind the session cookie */}
+            <img src={`/api/machines/${id}/qr`} alt={t("QR code for {name}", { name: m.serial })} width={176} height={176} onLoad={() => setQrReady(true)} onError={() => setQrReady(false)} className="mx-auto" />
+              <strong className="block font-mono wrap-anywhere">{m.serial}</strong>
+              <p className="text-sm wrap-anywhere">{m.model}</p>
+              <p className="mt-1 text-xs">{t("Scan for service")}</p>
+            </div>
+            <button type="button" disabled={!qrReady} onClick={() => window.print()} className={`${quiet} mt-2 w-full`}>{t("Print label")}</button>
             <a href={`/api/machines/${id}/qr`} download={`${m.serial}.png`} className={`${quiet} mt-2 w-full`}><DownloadSimple size={20} aria-hidden="true" />{t("Download")}</a>
           </div>
         </div>

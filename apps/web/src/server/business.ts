@@ -21,7 +21,7 @@ const state = z.string().refine((v) => !v || v in states, "choose a state");
 /** Weights and lengths need parts of a unit; machines don't. */
 export const quantity = z.number().positive().max(1e6).refine((v) => Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-3, "use up to 3 decimal places");
 const unit = z.string().refine((v) => v in units, "choose a unit");
-const productIn = z.object({ name, unit: unit.optional(), about: text.optional(), track: z.boolean().optional(), hsn: z.string().trim().max(8), price: paise, cost: paise, gst_pct: z.number().min(0).max(40), active: z.boolean(), extra: extraIn.optional() });
+const productIn = z.object({ name, code: z.string().trim().max(40).optional(), unit: unit.optional(), about: text.optional(), track: z.boolean().optional(), hsn: z.string().trim().max(8), price: paise, cost: paise, gst_pct: z.number().min(0).max(40), active: z.boolean(), extra: extraIn.optional() });
 const lineIn = z.object({
   product_id: z.uuid().nullable(), name, hsn: z.string().trim().max(8), qty: quantity, unit: unit.default("Nos"), about: text.default(""),
   price: paise, gst_pct: z.number().min(0).max(40), discount_pct: pct,
@@ -69,7 +69,7 @@ export async function nextNumber(tx: Tx, user: User, kind: Series | "PUR") {
 }
 
 const quoteCols = (tx: Tx) => tx`q.id, q.number, q.customer_id, q.status, q.export, q.lines, q.charges, q.ship_to, q.revision, q.channel, q.channel_ref, q.taxable::float8, q.gst::float8, q.round_off::float8, q.total::float8, q.cost::float8,
-  (q.needs_approval and q.approved_by is null) as blocked, q.notes, q.terms, q.lost_reason, q.valid_until::text, q.created_at, c.name as customer, c.company, u.name as author,
+  (q.needs_approval and q.approved_by is null) as blocked, (q.approved_by is not null) as approved, q.notes, q.terms, q.lost_reason, q.valid_until::text, q.created_at, c.name as customer, c.company, u.name as author,
   (select i.id from invoices i where i.quote_id = q.id and i.cancelled_at is null) as invoice_id,
   coalesce((select invoice_credited(i.id) from invoices i where i.quote_id = q.id and i.cancelled_at is null), 0)::float8 as credited,
   (select coalesce(sum(p.amount), 0)::float8 from payments p where p.quote_id = q.id and p.voided_at is null) as paid`;
@@ -85,9 +85,17 @@ export async function findQuote(tx: Tx, user: User, id: string, lock = false) {
     where q.id = ${id} and ${seesQuote(tx, user)}`;
   return must(q, "quotation");
 }
+/** The code is kept with the product's extra details. Two products can't share one. */
+async function codeFree(tx: Tx, code: string | undefined, but: { id?: string; name?: string }) {
+  if (code && (await tx`select 1 from products where active and lower(extra->>'code') = lower(${code}) and id is distinct from ${but.id ?? null} and name <> ${but.name ?? ""}`).length) throw new HttpError(409, "Another product already has this code.");
+}
 export async function withCosts(tx: Tx, given: Omit<Line, "cost">[]): Promise<Line[]> {
-  const costs = new Map((await tx`select id, cost::float8 from products where id = any(${given.flatMap((l) => l.product_id ?? [])}::uuid[])`).map((p) => [p.id, p.cost as number]));
-  return given.map((l) => ({ ...l, cost: l.product_id ? costs.get(l.product_id) ?? 0 : 0 }));
+  const costs = new Map((await tx`select id, cost::float8, coalesce(extra->>'code', '') as code from products where id = any(${given.flatMap((l) => l.product_id ?? [])}::uuid[])`).map((p) => [p.id as string, p as unknown as { cost: number; code: string }]));
+  return given.map((l) => {
+    const p = l.product_id ? costs.get(l.product_id) : undefined, code = p?.code ? `Code: ${p.code}` : "", about = l.about ?? "";
+    // The code prints under the name. A line that is saved again already has it.
+    return { ...l, ...(code && !about.split("\n").includes(code) && { about: [code, about].filter(Boolean).join("\n") }), cost: p?.cost ?? 0 };
+  });
 }
 async function priced(tx: Tx, user: User, b: z.infer<typeof quoteIn>) {
   must((await tx`select 1 from customers c where c.id = ${b.customer_id} and ${seesCustomer(tx, user)}`)[0], "customer");
@@ -246,14 +254,14 @@ export const businessRoutes: Record<string, Handler> = {
     only(user, "admin");
     const rows = await read(request, z.array(productIn.omit({ active: true })).min(1).max(1000));
     await db(async (tx) => {
-      for (const { extra, ...rest } of rows) { const p = { ...rest, ...(extra && { extra: tx.json(extra) }) }; await tx`insert into products ${tx({ ...p, tenant_id: user.tenant_id })} on conflict (tenant_id, name) do update set ${tx({ ...p, active: true, sample: false })}`; }
+      for (const { extra, code, ...rest } of rows) { await codeFree(tx, code, { name: rest.name }); const p = { ...rest, ...((extra || code !== undefined) && { extra: tx.json({ ...extra, ...(code !== undefined && { code }) }) }) }; await tx`insert into products ${tx({ ...p, tenant_id: user.tenant_id })} on conflict (tenant_id, name) do update set ${tx({ ...p, active: true, sample: false })}`; }
     });
     return { saved: rows.length };
   },
   "PATCH products/:id": async ({ request, id, user, db }) => {
     only(user, "admin");
-    const b = await read(request, productIn.omit({ extra: true }).partial().refine((v) => Object.keys(v).length > 0, "nothing to change"));
-    await db(async (tx) => must((await tx`update products set ${tx(b)} where id = ${id} returning id`)[0], "product")).catch(orConflict("Another product already has this name."));
+    const { code, ...b } = await read(request, productIn.omit({ extra: true }).partial().refine((v) => Object.keys(v).length > 0, "nothing to change"));
+    await db(async (tx) => { await codeFree(tx, code, { id }); must((await tx`update products set ${tx({ ...b, ...(code !== undefined && { extra: tx`extra || ${tx.json({ code })}` as never }) })} where id = ${id} returning id`)[0], "product"); }).catch(orConflict("Another product already has this name."));
     return { ok: true };
   },
 

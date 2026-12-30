@@ -47,11 +47,13 @@ export function useChat(reload: () => Promise<unknown>, unread: number, markSeen
 export function ChatHead({ id, name, kind, about, children }: { id: string; name: string; kind: "customer" | "direct" | "group"; about: string; children?: ReactNode }) {
   const t = useT();
   return (
-    <header className="flex items-center gap-2 border-b border-line bg-paper px-2 py-2.5 md:px-4">
+    <header className="@container flex flex-wrap items-center gap-2 border-b border-line bg-paper px-2 py-2.5 md:px-4">
       <Link href="/inbox" transitionTypes={["nav-back"]} aria-label={t("Back to chats")} className="grid size-11 shrink-0 place-items-center md:hidden"><ArrowLeft size={22} /></Link>
       <ChatAvatar name={name} kind={kind} />
       <div className="ml-1 min-w-0 flex-1"><h1 className="truncate text-lg leading-tight font-semibold"><Name id={id}>{name}</Name></h1><p className="truncate text-ink-soft">{about}</p></div>
-      {children}
+      {kind === "customer" ? (
+        <div className="flex w-full items-center justify-end gap-2 @min-[36rem]:w-auto @max-[36rem]:justify-between @max-[36rem]:border-t @max-[36rem]:border-line @max-[36rem]:pt-2">{children}</div>
+      ) : children}
     </header>
   );
 }
