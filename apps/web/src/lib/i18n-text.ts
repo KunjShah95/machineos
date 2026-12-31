@@ -539,6 +539,7 @@ export const rows: [en: string, hi: string, gu: string][] = [
   ["It prints at the top of every quotation, invoice and receipt.", "यह हर कोटेशन, इनवॉइस और रसीद के ऊपर छपता है।", "તે દરેક ક્વોટેશન, ઇન્વૉઇસ અને રસીદની ઉપર છપાય છે."],
   ["Choose a picture", "तस्वीर चुनें", "ચિત્ર પસંદ કરો"],
   ["Remove logo", "लोगो हटाएँ", "લોગો દૂર કરો"],
+  ["A full letterhead works too. Make it at least 1000 pixels wide, and it fills the top of your quotations.", "पूरा लेटरहेड भी चलेगा। इसे कम से कम 1000 पिक्सेल चौड़ा रखें, यह आपके कोटेशन के ऊपर पूरी चौड़ाई में छपेगा।", "આખું લેટરહેડ પણ ચાલશે. તેને ઓછામાં ઓછું 1000 પિક્સેલ પહોળું રાખો, તે તમારા ક્વોટેશનની ઉપર પૂરી પહોળાઈમાં છપાશે."],
   ["Your logo", "आपका लोगो", "તમારો લોગો"],
   ["This picture can't be used as a logo. Try another one.", "यह तस्वीर लोगो नहीं बन सकती। दूसरी तस्वीर चुनें।", "આ ચિત્ર લોગો તરીકે વાપરી શકાતું નથી. બીજું પસંદ કરો."],
   ["Document numbers", "दस्तावेज़ नंबर", "દસ્તાવેજ નંબર"],

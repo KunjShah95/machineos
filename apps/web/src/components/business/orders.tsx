@@ -114,7 +114,7 @@ export function Orders() {
                               <span className="min-w-0">
                                 <span className="flex items-center gap-2">
                                   <strong className="truncate font-semibold text-ink">{o.customer}</strong>
-                                  <span className="type-data shrink-0 text-sm text-ink-soft">{o.number}</span>
+                                  <span className="type-data shrink-0 text-sm text-ink-soft">{t("Batch")} {o.number}</span>
                                 </span>
                                 <span className="mt-0.5 block truncate text-[0.9375rem] text-ink-soft">
                                   {[o.city, what(o)].filter(Boolean).join(" · ")}
@@ -193,7 +193,7 @@ function OrderPanel({ id, changed, onClose }: { id: string; changed: () => void;
   return (
     <div>
       <div className="mb-4 flex items-center justify-between gap-3 border-b border-line pb-3">
-        <h2 className="type-data text-xl font-semibold tracking-tight">{order.data?.number ?? t("Order")}</h2>
+        <h2 className="type-data text-xl font-semibold tracking-tight">{order.data ? `${t("Batch")} ${order.data.number}` : t("Order")}</h2>
         <button type="button" aria-label={t("Close")} onClick={onClose} className="grid size-9 place-items-center rounded-label text-ink-soft hover:bg-cloth hover:text-ink">
           <X size={20} />
         </button>
@@ -210,7 +210,7 @@ function OrderDialog({ id, changed, onClose }: { id: string; changed: () => void
   const [making, setMaking] = useState(false);
   if (making && order.data) return <MakeCards o={order.data} onClose={() => setMaking(false)} onDone={() => { setMaking(false); refresh(); }} />;
   return (
-    <Dialog title={order.data?.number ?? t("Order")} onClose={onClose}>
+    <Dialog title={order.data ? `${t("Batch")} ${order.data.number}` : t("Order")} onClose={onClose}>
       <OrderBody id={id} order={order} refresh={refresh} onMake={() => setMaking(true)} />
     </Dialog>
   );
@@ -252,7 +252,7 @@ function Work({ o, may, onMake }: { o: Full; may: boolean; onMake: () => void })
   return (
     <section className="space-y-3 rounded-2xl border border-line p-4">
       <h3 className="font-semibold">{t("Making and sending")}</h3>
-      {o.jobs.length > 0 && <ul className="max-h-56 divide-y divide-line overflow-y-auto">{o.jobs.map((j) => <li key={j.id}><Link href={`/factory?j=${j.id}`} className="flex min-h-11 items-center justify-between gap-3 py-1.5 -mx-2 rounded-label px-2 transition-colors hover:bg-cloth"><span className="min-w-0 truncate">{j.number}{j.serial && `, ${j.serial}`}</span>{j.done_at ? <Pill tone="ok">{t("Finished")}</Pill> : j.problem ? <Pill tone="bad">{t("Problem")}</Pill> : <Pill tone={j.finished ? "blue" : "plain"}>{t("{done} of {all} steps", { done: j.finished, all: j.steps })}</Pill>}</Link></li>)}</ul>}
+      {o.jobs.length > 0 && <ul className="max-h-56 divide-y divide-line overflow-y-auto">{o.jobs.map((j) => <li key={j.id}><Link href={`/factory?j=${j.id}`} className="flex min-h-11 items-center justify-between gap-3 py-1.5 -mx-2 rounded-label px-2 transition-colors hover:bg-cloth"><span className="min-w-0"><span className="block truncate font-medium">{o.items[j.line]?.name}{j.serial && `, ${j.serial}`}</span><span className="type-data block truncate text-sm text-ink-soft">{j.number}</span></span>{j.done_at ? <Pill tone="ok">{t("Finished")}</Pill> : j.problem ? <Pill tone="bad">{t("Problem")}</Pill> : <Pill tone={j.finished ? "blue" : "plain"}>{t("{done} of {all} steps", { done: j.finished, all: j.steps })}</Pill>}</Link></li>)}</ul>}
       {o.loads.length > 0 && <ul className="divide-y divide-line border-t border-line">{o.loads.map((l) => <li key={l.id}><Link href={`/factory?d=${l.id}`} className="flex min-h-11 items-center justify-between gap-3 py-1.5 -mx-2 rounded-label px-2 transition-colors hover:bg-cloth"><span className="min-w-0 truncate"><Truck size={20} className="mr-2 inline text-thread" aria-hidden="true" />{[l.number, l.vehicle_no || l.transporter].filter(Boolean).join(", ")}</span><Pill tone={l.sent_at ? "ok" : "wait"}>{l.sent_at ? t("Sent {day}", { day: when(l.sent_at) }) : t("Loading")}</Pill></Link></li>)}</ul>}
       <div className="flex flex-wrap gap-2">
         {may && isOpen(o.stage) && o.items.some((_, i) => still(o, i) > 0) && <button type="button" className={o.jobs.length ? quiet : soft} onClick={onMake}><QrCode size={20} aria-hidden="true" />{t("Make job cards")}</button>}

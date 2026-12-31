@@ -12,7 +12,7 @@ import { act, card, Empty, Figures, inDays, Pill, Ready } from "./bits";
 import { ChartCard, Donut } from "./charts";
 import { ask } from "../crm/confirm";
 
-type Machine = { id: string; serial: string; model: string; customer_id: string | null; quote_id: string | null; installed_on: string | null; warranty_until: string | null; service_months: number | null; next_service_on: string | null; customer: string | null; company: string | null; city: string | null; open: number };
+type Machine = { id: string; batch: string | null; serial: string; model: string; customer_id: string | null; quote_id: string | null; installed_on: string | null; warranty_until: string | null; service_months: number | null; next_service_on: string | null; customer: string | null; company: string | null; city: string | null; open: number };
 type Full = Machine & { link: string; history: { id: string; title: string; stage: string; created_at: string; done_at: string | null; from_qr: boolean; assignee: string | null }[] };
 const dueSoon = (m: Machine) => !!m.next_service_on && m.next_service_on <= inDays(14);
 
@@ -58,7 +58,7 @@ export function Machines() {
             <div className="overflow-x-auto"><Tabs value={show} onChange={setShow} options={[["all", t("All"), all.length], ["due", t("Service due"), groups.due.length], ["open", t("Open requests"), groups.open.length]]} /></div>
             <div className={`${card} overflow-hidden`}>{rows.length ? <ul className="divide-y divide-line">{rows.map((m) => (
               <li key={m.id}><Link href={`/machines?m=${m.id}`} scroll={false} className="flex min-h-18 items-center gap-4 px-4 py-3 transition-colors duration-150 hover:bg-cloth/70 active:bg-cloth sm:px-5">
-                <span className="min-w-0 flex-1"><strong className="flex gap-x-2 font-semibold text-ink max-sm:flex-col"><span className="truncate">{m.model}</span><span className="type-data shrink-0">{m.serial}</span></strong><span className="block truncate text-[0.9375rem] text-ink-soft">{[m.customer, m.company, m.city].filter(Boolean).join(", ") || t("No customer yet")}</span></span>
+                <span className="min-w-0 flex-1"><strong className="flex gap-x-2 font-semibold text-ink max-sm:flex-col"><span className="truncate">{m.model}</span><span className="type-data shrink-0">{m.serial}</span></strong><span className="block truncate text-[0.9375rem] text-ink-soft">{[m.customer, m.company, m.city, m.batch && `${t("Batch")} ${m.batch}`].filter(Boolean).join(", ") || t("No customer yet")}</span></span>
                 <span className="flex flex-col items-end gap-1">{m.open > 0 && <Pill tone="wait">{t("{n} open", { n: m.open })}</Pill>}{m.next_service_on && <span className={`type-data text-sm ${isLate(m.next_service_on) ? "font-semibold text-block" : "text-ink-soft"}`}>{t("Service {day}", { day: dueDay(m.next_service_on) })}</span>}</span>
               </Link></li>))}</ul> : <Empty>{t(q || all.length ? "Nothing here." : "Add a machine, then stick its QR code on it. Your customer scans it to ask for service.")}</Empty>}</div>
           </>;
@@ -110,7 +110,7 @@ function MachineDialog({ id, changed, onClose }: { id: string; changed: () => vo
     <Dialog title={machine.data?.serial ?? t("Machine")} onClose={onClose}>
       <Ready from={machine}>{(m) => <div className="space-y-6">
         <div className="flex flex-col gap-5 sm:flex-row">
-          <dl className="flex-1 space-y-2">{([["Model", m.model], ["Customer", [m.customer, m.company].filter(Boolean).join(", ")], ["Installed on", m.installed_on && fullDay(m.installed_on)], ["Warranty until", m.warranty_until && fullDay(m.warranty_until)], ["Next service", m.next_service_on && dueDay(m.next_service_on)]] as const).filter(([, v]) => v).map(([k, v]) => <div key={k}><dt className="text-sm text-ink-soft">{t(k)}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
+          <dl className="flex-1 space-y-2">{([["Model", m.model], ["Batch", m.batch], ["Customer", [m.customer, m.company].filter(Boolean).join(", ")], ["Installed on", m.installed_on && fullDay(m.installed_on)], ["Warranty until", m.warranty_until && fullDay(m.warranty_until)], ["Next service", m.next_service_on && dueDay(m.next_service_on)]] as const).filter(([, v]) => v).map(([k, v]) => <div key={k}><dt className="text-sm text-ink-soft">{t(k)}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
           <div className="w-44 shrink-0 text-center">
             <div data-machine-label className="rounded-xl border border-line bg-white p-2 text-black">
               <p className="text-xs font-semibold uppercase tracking-wider">{t("Machine passport")}</p>

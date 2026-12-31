@@ -121,7 +121,7 @@ function JobDialog({ id, changed, onClose }: { id: string; changed: () => void; 
         <Problem>{state.error && t(state.error)}</Problem>
         <div className="flex flex-wrap gap-2">
           {!j.done_at && <a href={`/api/jobs/${id}/pdf`} target="_blank" rel="noopener" className={quiet}><Printer size={20} aria-hidden="true" />{t("Print card")}</a>}
-          {j.order_id && <Link href={`/orders?o=${j.order_id}`} className={quiet}>{t("Order")} {j.order_number}</Link>}
+          {j.order_id && <Link href={`/orders?o=${j.order_id}`} className={quiet}>{t("Batch")} {j.order_number}</Link>}
           {j.machine_id && me?.role !== "accounts" && <Link href={`/machines?m=${j.machine_id}`} className={quiet}>{t("Machine")}</Link>}
           {makes && !j.done_at && <button type="button" className={`${quiet} text-block`} onClick={async () => { if (await ask(t("Cancel this job card? Its code stops working."), t("Cancel card"))) api(`jobs/${id}/cancel`, "POST").then(() => { changed(); onClose(); }, (e) => setState({ error: e.message })); }}>{t("Cancel card")}</button>}
         </div>

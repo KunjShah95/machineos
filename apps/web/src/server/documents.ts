@@ -6,6 +6,7 @@ import type { Tx } from "./db.ts";
 import { deliver, WINDOW_MS } from "./deliver.ts";
 import { type Ctx, type Handler, must, read } from "./http.ts";
 import { byHsn, longDay, paperPdf, reportPdf, slipPdf, type Buyer, type Seller } from "./pdf.ts";
+import { quotePdf, validity } from "./quote-pdf.ts";
 import { reportCsv, reportXlsx, type Report } from "./report.ts";
 import { HttpError } from "./security.ts";
 import { uploadMedia } from "./whatsapp.ts";
@@ -30,15 +31,19 @@ async function quotePaper(tx: Tx, user: User, id: string, proforma: boolean): Pr
   if (q.blocked) throw new HttpError(409, "This price is below the lowest margin. An admin must approve it first.");
   if (proforma && (q.status === "lost" || q.status === "draft")) throw new HttpError(409, "Send the quotation first. The proforma comes after it.");
   const seller = { ...await letter(tx), upi: await upiNow(tx) };
-  const [buyer] = await tx<Buyer[]>`select name, company, address, city, phone, gstin, state_code from customers where id = ${q.customer_id}`;
+  const [buyer] = await tx<Buyer[]>`select name, company, address, city, phone, gstin, state_code, email, designation from customers where id = ${q.customer_id}`;
   const number = q.revision ? `${q.number} R${q.revision}` : q.number, left = q.total - q.paid - q.credited;
   // The agreed advance first. Once that much is in, the rest.
   const advance = q.terms.advance ? Math.round((q.total * q.terms.advance) / 1e4) * 100 : 0, first = advance > q.paid && advance < q.total;
   const [po] = await tx`select number, po_on::text from purchase_orders where quote_id = ${id}`;
+  if (!proforma && !q.channel) return { number, customer: q.customer_id, pdf: () => quotePdf({
+    number: q.revision ? `${q.number}-R${q.revision}` : q.number, date: q.created_at, valid_until: q.valid_until, seller, buyer, ship: q.ship_to, lines: q.lines, charges: q.charges,
+    exporting: q.export, gst: q.gst, round_off: q.round_off, total: q.total, reference: day("", po?.number, po?.po_on)[1], terms: [...termLines(q.terms), validity(q.created_at, q.valid_until)], notes: q.notes,
+  }) };
   return { number: proforma ? `Proforma-${number}` : number, customer: q.customer_id, pdf: () => paperPdf({
-    title: proforma ? "Proforma invoice" : q.channel ? "Sales order" : "Quotation", number, seller, buyer, lines: q.lines, charges: q.charges, ship: q.ship_to, round_off: q.round_off,
-    dates: proforma ? [["Date", new Date()]] : q.channel ? [["Date", q.created_at]] : [["Date", q.created_at], ["Valid until", q.valid_until]],
-    mode: q.export ? "export" : null, gst: q.gst, total: q.total, paid: proforma || q.channel ? q.paid : 0, credited: 0, refs: [day("Your order", po?.number, po?.po_on), ["Order number", q.channel_ref]],
+    title: proforma ? "Proforma invoice" : "Sales order", number, seller, buyer, lines: q.lines, charges: q.charges, ship: q.ship_to, round_off: q.round_off,
+    dates: [["Date", proforma ? new Date() : q.created_at]],
+    mode: q.export ? "export" : null, gst: q.gst, total: q.total, paid: q.paid, credited: 0, refs: [day("Your order", po?.number, po?.po_on), ["Order number", q.channel_ref]],
     due: proforma ? { amount: first ? advance - q.paid : left, label: first ? "Scan to pay the advance of" : "Scan to pay" } : null,
     notes: [...termLines(q.terms), q.notes].filter(Boolean).join("\n"), declare: proforma ? ["This is not a tax invoice. The tax invoice follows with the goods."] : [],
   }) };

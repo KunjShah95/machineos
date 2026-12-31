@@ -5,7 +5,7 @@ import { currentLang } from "./i18n.ts";
 
 export type FileRef = { id: string; name: string; mime: string; size: number };
 export type Customer = {
-  id: string; name: string; company: string; phone: string | null; wa_user_id: string | null; email: string; city: string; notes: string;
+  id: string; name: string; company: string; phone: string | null; wa_user_id: string | null; email: string; designation: string; address: string; state_code: string; gstin: string; city: string; notes: string;
   /** null for service staff, who don't see where a sale stands */
   stage: string | null; owner_id: string | null; owner: string | null; unread: number; last_message_at: string | null;
   last_body: string | null; last_kind: string | null; last_direction: "in" | "out" | null; extra: Record<string, string>;

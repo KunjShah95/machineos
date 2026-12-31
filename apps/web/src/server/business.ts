@@ -21,7 +21,7 @@ const state = z.string().refine((v) => !v || v in states, "choose a state");
 /** Weights and lengths need parts of a unit; machines don't. */
 export const quantity = z.number().positive().max(1e6).refine((v) => Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-3, "use up to 3 decimal places");
 const unit = z.string().refine((v) => v in units, "choose a unit");
-const productIn = z.object({ name, code: z.string().trim().max(40).optional(), unit: unit.optional(), about: text.optional(), track: z.boolean().optional(), hsn: z.string().trim().max(8), price: paise, cost: paise, gst_pct: z.number().min(0).max(40), active: z.boolean(), extra: extraIn.optional() });
+const productIn = z.object({ price_from: z.iso.date().optional(), category: z.string().trim().max(120).optional(), name, code: z.string().trim().max(40).optional(), unit: unit.optional(), about: text.optional(), track: z.boolean().optional(), hsn: z.string().trim().max(8), price: paise, cost: paise, gst_pct: z.number().min(0).max(40), active: z.boolean(), extra: extraIn.optional() });
 const lineIn = z.object({
   product_id: z.uuid().nullable(), name, hsn: z.string().trim().max(8), qty: quantity, unit: unit.default("Nos"), about: text.default(""),
   price: paise, gst_pct: z.number().min(0).max(40), discount_pct: pct,
@@ -96,6 +96,19 @@ export async function withCosts(tx: Tx, given: Omit<Line, "cost">[]): Promise<Li
     // The code prints under the name. A line that is saved again already has it.
     return { ...l, ...(code && !about.split("\n").includes(code) && { about: [code, about].filter(Boolean).join("\n") }), cost: p?.cost ?? 0 };
   });
+}
+/** The price that applies today: the latest one that has started, or the product's own when it never had a dated price. */
+const priceNow = (tx: Tx) => tx`coalesce((select r.price from product_prices r where r.product_id = p.id and r.from_on <= ${today()}::date order by r.from_on desc limit 1), p.price)`;
+/** Keeps a price with the day it starts. A later day leaves today's price alone. */
+async function setPrice(tx: Tx, user: User, id: string, price: number, given?: string) {
+  const from = given ?? today();
+  const [p] = await tx`select ${priceNow(tx)}::float8 as now, (select max(from_on)::text from product_prices where product_id = p.id and from_on <= ${today()}::date) as since from products p where p.id = ${id}`;
+  if (from <= today()) {
+    if (p.now === price && !given) return;
+    if (p.since && p.since > from) throw new HttpError(422, "A newer price has already started. Choose a later date.");
+    await tx`update products set price = ${price} where id = ${id}`;
+  }
+  await tx`insert into product_prices ${tx({ tenant_id: user.tenant_id, product_id: id, from_on: from, price, by_user: user.id })} on conflict (tenant_id, product_id, from_on) do update set price = excluded.price, by_user = excluded.by_user, at = now()`;
 }
 async function priced(tx: Tx, user: User, b: z.infer<typeof quoteIn>) {
   must((await tx`select 1 from customers c where c.id = ${b.customer_id} and ${seesCustomer(tx, user)}`)[0], "customer");
@@ -247,24 +260,28 @@ export const businessRoutes: Record<string, Handler> = {
 
   "GET products": ({ user, db }) => {
     only(user, "admin", "sales");
-    return db((tx) => tx`select id, name, hsn, unit, about, track, price::float8, gst_pct::float8, active, extra ${user.role === "admin" ? tx`, cost::float8` : tx``} from products where active order by name`);
+    return db((tx) => tx`select id, name, category, hsn, unit, about, track, ${priceNow(tx)}::float8 as price, gst_pct::float8, active, extra,
+      (select max(from_on)::text from product_prices r where r.product_id = p.id and r.from_on <= ${today()}::date) as price_from,
+      (select jsonb_build_object('price', r.price, 'from_on', r.from_on) from product_prices r where r.product_id = p.id and r.from_on > ${today()}::date order by r.from_on limit 1) as next_price
+      ${user.role === "admin" ? tx`, cost::float8` : tx``} from products p where active order by category = '', category, name`);
   },
   /** Adds or updates by name, so the same Excel list can be pasted again after a price change. */
   "POST products": async ({ request, user, db }) => {
     only(user, "admin");
     const rows = await read(request, z.array(productIn.omit({ active: true })).min(1).max(1000));
     await db(async (tx) => {
-      for (const { extra, code, ...rest } of rows) { await codeFree(tx, code, { name: rest.name }); const p = { ...rest, ...((extra || code !== undefined) && { extra: tx.json({ ...extra, ...(code !== undefined && { code }) }) }) }; await tx`insert into products ${tx({ ...p, tenant_id: user.tenant_id })} on conflict (tenant_id, name) do update set ${tx({ ...p, active: true, sample: false })}`; }
+      for (const { extra, code, price_from, price, ...rest } of rows) { await codeFree(tx, code, { name: rest.name }); const p = { ...rest, ...((extra || code !== undefined) && { extra: tx.json({ ...extra, ...(code !== undefined && { code }) }) }) }; const [{ id, fresh }] = await tx`insert into products ${tx({ ...p, price, tenant_id: user.tenant_id })} on conflict (tenant_id, name) do update set ${tx({ ...p, active: true, sample: false })} returning id, xmax = 0 as fresh`; await setPrice(tx, user, id, price, price_from ?? (fresh ? today() : undefined)); }
     });
     return { saved: rows.length };
   },
   "PATCH products/:id": async ({ request, id, user, db }) => {
     only(user, "admin");
-    const { code, ...b } = await read(request, productIn.omit({ extra: true }).partial().refine((v) => Object.keys(v).length > 0, "nothing to change"));
-    await db(async (tx) => { await codeFree(tx, code, { id }); must((await tx`update products set ${tx({ ...b, ...(code !== undefined && { extra: tx`extra || ${tx.json({ code })}` as never }) })} where id = ${id} returning id`)[0], "product"); }).catch(orConflict("Another product already has this name."));
+    const { code, price, price_from, ...b } = await read(request, productIn.omit({ extra: true }).partial().refine((v) => Object.keys(v).length > 0, "nothing to change"));
+    await db(async (tx) => { await codeFree(tx, code, { id }); must((await tx`select id from products where id = ${id} for update`)[0], "product"); if (price !== undefined) await setPrice(tx, user, id, price, price_from); if (code !== undefined || Object.keys(b).length) must((await tx`update products set ${tx({ ...b, ...(code !== undefined && { extra: tx`extra || ${tx.json({ code })}` as never }) })} where id = ${id} returning id`)[0], "product"); }).catch(orConflict("Another product already has this name."));
     return { ok: true };
   },
 
+  "GET products/:id/prices": ({ id, user, db }) => { only(user, "admin"); return db((tx) => tx`select r.from_on::text, r.price::float8, u.name as by from product_prices r join users u on u.id = r.by_user where r.product_id = ${id} order by r.from_on desc limit 100`); },
   "GET quotes": ({ user, db }) => {
     only(user, "admin", "sales", "accounts");
     return db(async (tx) => (await tx`select ${quoteCols(tx)} from quotes q join customers c on c.id = q.customer_id join users u on u.id = q.created_by

@@ -83,8 +83,8 @@ function List() {
 /** Rows copied from Excel arrive separated by tabs. */
 function parseRows(text: string) {
   return text.split(/\r?\n/).filter((r) => r.trim()).map((row, i) => {
-    const [name = "", hsn = "", price = "", cost = "", gst = "", unit = "", code = ""] = row.split("\t").map((c) => c.trim());
-    const p = { name, hsn, price: toPaise(price), cost: toPaise(cost || "0"), gst_pct: Number(gst.replace("%", "") || 18), ...(unit in units && { unit }), ...(code && { code }) };
+    const [name = "", hsn = "", price = "", cost = "", gst = "", unit = "", code = "", category = ""] = row.split("\t").map((c) => c.trim());
+    const p = { name, hsn, price: toPaise(price), cost: toPaise(cost || "0"), gst_pct: Number(gst.replace("%", "") || 18), ...(unit in units && { unit }), ...(code && { code }), ...(category && { category }) };
     if (!name || !price || ![p.price, p.cost, p.gst_pct].every(Number.isFinite)) return i ? row : null; // a first row of headings is skipped
     return p;
   }).filter((r) => r !== null);
@@ -94,34 +94,45 @@ function Prices({ admin }: { admin: boolean }) {
   const list = useApi<Product[]>("products");
   const own = useMe()?.settings.fields?.product ?? [];
   const [pasted, setPasted] = useState("");
+  const groups = [...new Set(list.data?.map((p) => p.category).filter(Boolean))];
   const rows = parseRows(pasted);
   const bad = rows.find((r) => typeof r === "string");
   const [made, setMade] = useState(0);
   const [editing, setEditing] = useState<Product>();
   return (
     <div className="space-y-6">
-      <Ready from={list}>{(items) => items.length ? <ul className="divide-y divide-line">{items.map((p) => <li key={p.id} className="flex items-center gap-3 py-2"><span className="min-w-0 flex-1"><strong className="block font-semibold">{p.name}</strong><span className="text-ink-soft">{p.extra.code && `${p.extra.code}, `}HSN {p.hsn || "-"}, GST {p.gst_pct}%{p.unit && `, ${t(p.unit)}`}{own.filter((f) => p.extra[f.key]).map((f) => `, ${f.label}: ${p.extra[f.key]}`).join("")}{p.cost !== undefined && `, ${t("cost")} ${p.cost ? rupees(p.cost) : t("not set")}`}</span></span><span className={amount}>{rupees(p.price)}</span>
+      <Ready from={list}>{(items) => items.length ? <ul className="divide-y divide-line">{items.map((p, i) => <li key={p.id}>{groups.length > 0 && p.category !== items[i - 1]?.category && <h3 className="pt-4 pb-1 font-semibold text-ink-soft">{p.category || t("No group")}</h3>}<div className="flex items-center gap-3 py-2"><span className="min-w-0 flex-1"><strong className="block font-semibold">{p.name}</strong><span className="text-ink-soft">{p.extra.code && `${p.extra.code}, `}HSN {p.hsn || "-"}, GST {p.gst_pct}%{p.unit && `, ${t(p.unit)}`}{own.filter((f) => p.extra[f.key]).map((f) => `, ${f.label}: ${p.extra[f.key]}`).join("")}{p.cost !== undefined && `, ${t("cost")} ${p.cost ? rupees(p.cost) : t("not set")}`}</span>{(p.price_from || p.next_price) && <span className="block text-ink-soft">{[p.price_from && t("Price from {day}", { day: dueDay(p.price_from) }), p.next_price && t("{price} from {day}", { price: rupees(p.next_price.price), day: dueDay(p.next_price.from_on) })].filter(Boolean).join(", ")}</span>}</span><span className={amount}>{rupees(p.price)}</span>
         {admin && <button type="button" aria-label={`${t("Edit")} ${p.name}`} className="grid size-11 place-items-center rounded-label hover:bg-cloth" onClick={() => { setEditing(p); setMade(made + 1); }}><PencilSimple size={20} /></button>}
-        {admin && <button type="button" aria-label={`${t("Remove")} ${p.name}`} className="grid size-11 place-items-center rounded-label hover:bg-cloth" onClick={async () => await ask(t("Remove {name} from the price list?", { name: p.name }), t("Remove")) && act(() => api(`products/${p.id}`, "PATCH", { active: false }).then(() => list.mutate()), "Removed from the price list", t)}><Trash size={20} /></button>}</li>)}</ul> : <Empty>{t("No machines or parts yet.")}</Empty>}</Ready>
+        {admin && <button type="button" aria-label={`${t("Remove")} ${p.name}`} className="grid size-11 place-items-center rounded-label hover:bg-cloth" onClick={async () => await ask(t("Remove {name} from the price list?", { name: p.name }), t("Remove")) && act(() => api(`products/${p.id}`, "PATCH", { active: false }).then(() => list.mutate()), "Removed from the price list", t)}><Trash size={20} /></button>}</div></li>)}</ul> : <Empty>{t("No machines or parts yet.")}</Empty>}</Ready>
       {admin && <>
         <h3 className="border-t border-line pt-5 text-xl font-semibold">{editing ? t("Edit {name}", { name: editing.name }) : t("Add to the price list")}</h3>
         <Saver key={made} submit={t(editing ? "Save changes" : "Save to price list")} after={() => { list.mutate(); setEditing(undefined); setMade(made + 1); }} save={(v) => {
-          const p = { name: v.name, code: v.code, unit: v.unit, about: v.about, hsn: v.hsn, price: toPaise(v.price), cost: toPaise(v.cost || "0"), gst_pct: Number(v.gst) };
+          const p = { ...((!editing || toPaise(v.price) !== editing.price || v.from !== today()) && { price_from: v.from }), category: v.category, name: v.name, code: v.code, unit: v.unit, about: v.about, hsn: v.hsn, price: toPaise(v.price), cost: toPaise(v.cost || "0"), gst_pct: Number(v.gst) };
           return editing ? api(`products/${editing.id}`, "PATCH", p) : api("products", "POST", [{ ...p, extra: Object.fromEntries(own.map((f) => [f.key, v[`x_${f.key}`] ?? ""])) }]);
         }}>
           <Field label={t("Machine or part")}><input name="name" required autoFocus={!!editing} defaultValue={editing?.name} className={field} /></Field>
-          <Field label={t("Product code (optional)")}><input name="code" maxLength={40} defaultValue={editing?.extra.code} className={field} /></Field>
+          <datalist id="groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
+          <Field label={t("Product group (optional)")}><input name="category" list="groups" maxLength={120} defaultValue={editing?.category} className={field} /></Field>
+          <Field label={t("Model number or product code (optional)")}><input name="code" maxLength={40} defaultValue={editing?.extra.code} className={field} /></Field>
           <Field label={t("Description that prints under it (optional)")}><textarea name="about" rows={2} maxLength={2000} defaultValue={editing?.about} className={field} /></Field>
-          <div className="grid grid-cols-2 gap-4"><Field label={t("Selling price (₹)")}><input name="price" required inputMode="decimal" defaultValue={editing && editing.price / 100} className={field} /></Field><Field label={t("Your cost (₹)")}><input name="cost" inputMode="decimal" defaultValue={editing && (editing.cost ?? 0) / 100} className={field} /></Field><Field label={t("Unit")}><UnitSelect name="unit" value={editing?.unit || "Nos"} /></Field><Field label={t("HSN code")}><input name="hsn" maxLength={8} inputMode="numeric" defaultValue={editing?.hsn} className={field} /></Field><Field label={t("GST %")}><input name="gst" required defaultValue={editing?.gst_pct ?? "18"} inputMode="decimal" className={field} /></Field>{!editing && own.map((f) => <Field key={f.key} label={f.label}><input name={`x_${f.key}`} maxLength={500} className={field} /></Field>)}</div>
+          <div className="grid grid-cols-2 gap-4"><Field label={t("Selling price (₹)")}><input name="price" required inputMode="decimal" defaultValue={editing && editing.price / 100} className={field} /></Field><Field label={t("Price applies from")}><input name="from" type="date" required defaultValue={today()} className={field} /></Field><Field label={t("Your cost (₹)")}><input name="cost" inputMode="decimal" defaultValue={editing && (editing.cost ?? 0) / 100} className={field} /></Field><Field label={t("Unit")}><UnitSelect name="unit" value={editing?.unit || "Nos"} /></Field><Field label={t("HSN code")}><input name="hsn" maxLength={8} inputMode="numeric" defaultValue={editing?.hsn} className={field} /></Field><Field label={t("GST %")}><input name="gst" required defaultValue={editing?.gst_pct ?? "18"} inputMode="decimal" className={field} /></Field>{!editing && own.map((f) => <Field key={f.key} label={f.label}><input name={`x_${f.key}`} maxLength={500} className={field} /></Field>)}</div>
         </Saver>
+        {editing && <PriceHistory key={editing.id} id={editing.id} />}
         <details><summary className="min-h-11 cursor-pointer py-2 font-medium">{t("Paste a list from Excel")}</summary>
-          <Field label={t("Columns in this order: name, HSN, selling price, cost, GST %, unit, product code")}><textarea rows={5} value={pasted} onChange={(e) => setPasted(e.target.value)} className={field} /></Field>
+          <Field label={t("Columns in this order: name, HSN, selling price, cost, GST %, unit, product code, group")}><textarea rows={5} value={pasted} onChange={(e) => setPasted(e.target.value)} className={field} /></Field>
           <Problem>{bad && `${t("Check this row:")} ${String(bad)}`}</Problem>
           <button type="button" disabled={!rows.length || !!bad} className={`${soft} mt-3`} onClick={() => act(() => api("products", "POST", rows as object[]).then(() => { setPasted(""); list.mutate(); }), "Price list saved", t)}>{t("Save {n} rows", { n: rows.length })}</button>
         </details>
       </>}
     </div>
   );
+}
+
+function PriceHistory({ id }: { id: string }) {
+  const t = useT();
+  const list = useApi<{ from_on: string; price: number; by: string }[]>(`products/${id}/prices`);
+  if (!list.data?.length) return null;
+  return <div><h4 className="font-semibold">{t("Price history")}</h4><ul className="divide-y divide-line">{list.data.map((r) => <li key={r.from_on} className="flex justify-between gap-3 py-2"><span>{dayOf(r.from_on)}<span className="text-ink-soft">, {r.by}</span></span><span className={amount}>{rupees(r.price)}</span></li>)}</ul></div>;
 }
 
 type Draft = { product_id: string | null; name: string; about?: string; unit?: string; hsn: string; qty: string; price: string; gst: string; discount: string };
@@ -181,7 +192,7 @@ function Editor({ q, from, done }: { q?: Quotation; from?: Quotation; done?: () 
           <Field label={t("Customer")}><select required value={who} onChange={(e) => setWho(e.target.value)} className={field}><option value="">{t("Choose a customer")}</option>{customers?.map((c) => <option key={c.id} value={c.id}>{c.name}{c.company && `, ${c.company}`}</option>)}</select></Field>
           <Field label={t("Price valid until")}><input name="valid" type="date" required defaultValue={q?.valid_until ?? inDays(15)} className={field} /></Field>
         </div>
-        <datalist id="products">{products?.map((p) => <option key={p.id} value={p.name} />)}</datalist>
+        <datalist id="products">{products?.map((p) => <option key={p.id} value={p.name} label={[p.name, p.extra.code, p.category].filter(Boolean).join(", ")} />)}</datalist>
         <ul className="grid gap-3">{lines.map((l, i) => (
           <li key={i} className={`${card} grid grid-cols-2 items-end gap-3 p-4 sm:p-5 lg:grid-cols-[1fr_5.5rem_6.5rem_9rem_5.5rem_5rem_auto]`}>
             <div className="col-span-2 lg:col-span-1"><Field label={t("Machine or part")}><input required list="products" autoFocus={i > 0 && !l.name} value={l.name} onChange={(e) => pick(i, e.target.value)} className={field} /></Field></div>

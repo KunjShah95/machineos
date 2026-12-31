@@ -7,13 +7,25 @@ import { type Handler, must, orConflict, read } from "./http.ts";
 import { HttpError } from "./security.ts";
 import { fullPhone } from "./setup.ts";
 import type { Line } from "../lib/money.ts";
+import { materialStages, stageKeys } from "../lib/materials.ts";
 
 const amount = z.number().min(0).max(1e9).refine((v) => Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-3, "use up to 3 decimal places");
-const materialIn = z.object({ name: z.string().trim().min(1).max(200), unit: z.string().trim().min(1).max(20), min_level: amount, supplier: z.string().trim().max(200), supplier_phone: z.string().max(30).transform(fullPhone), active: z.boolean() });
+const materialIn = z.object({ code: z.string().trim().max(40).optional(), stage: z.enum(stageKeys).optional(), name: z.string().trim().min(1).max(200), unit: z.string().trim().min(1).max(20), min_level: amount, supplier: z.string().trim().max(200), supplier_phone: z.string().max(30).transform(fullPhone), active: z.boolean() });
 const orderLines = z.array(z.object({ material_id: z.uuid(), qty: amount.refine((v) => v > 0, "enter how much to order") })).min(1).max(100);
 
+/** The next free ID of a stage, such as RM-0001. Someone may have typed one of these by hand, so it looks first. */
+async function nextCode(tx: Tx, user: User, stage: keyof typeof materialStages) {
+  const series = materialStages[stage].prefix;
+  for (;;) {
+    const [{ n }] = await tx`insert into counters (tenant_id, series, n) values (${user.tenant_id}, ${series}, 1) on conflict (tenant_id, series) do update set n = counters.n + 1 returning n`;
+    const code = `${series}-${String(n).padStart(4, "0")}`;
+    if (!(await tx`select 1 from materials where lower(code) = lower(${code})`).length) return code;
+  }
+}
+const SAME = "Another material already has this name or ID.";
+
 /** An order needs material until production starts, because that is when it leaves the store. */
-export const levels = (tx: Tx) => tx`select m.id, m.name, m.unit, m.min_level::float8, m.supplier, m.supplier_phone, s.have::float8, (n.need + k.need)::float8 as need, w.coming::float8 from materials m
+export const levels = (tx: Tx) => tx`select m.id, m.code, m.stage, m.name, m.unit, m.min_level::float8, m.supplier, m.supplier_phone, s.have::float8, (n.need + k.need)::float8 as need, w.coming::float8 from materials m
   left join lateral (select coalesce(sum(qty), 0) as have from stock_moves where material_id = m.id) s on true
   left join lateral (select coalesce(sum(r.qty * (l->>'qty')::numeric), 0) as need from orders o join quotes q on q.id = o.quote_id cross join lateral jsonb_array_elements(q.lines) l
     join recipes r on r.product_id::text = l->>'product_id' and r.material_id = m.id where o.stage in ('confirmed', 'material') and o.materials_used_at is null and not exists (select 1 from products p where p.id = r.product_id and p.track and not exists (select 1 from jobs j where j.order_id = o.id and j.product_id = p.id and j.cancelled_at is null))) n on true
@@ -37,17 +49,19 @@ export const stockRoutes: Record<string, Handler> = {
     only(user, "admin", "accounts");
     const rows = await read(request, z.array(materialIn.omit({ active: true }).extend({ have: amount.optional() })).min(1).max(1000));
     await db(async (tx) => {
-      for (const { have, ...m } of rows) {
+      for (const { have, code, ...rest } of rows) {
+        const [old] = await tx`select code from materials where name = ${rest.name}`;
+        const m = { ...rest, code: code || old?.code || await nextCode(tx, user, rest.stage ?? "raw") };
         const [{ id }] = await tx`insert into materials ${tx({ ...m, tenant_id: user.tenant_id })} on conflict (tenant_id, name) do update set ${tx({ ...m, active: true })} returning id`;
         if (have !== undefined) await count(tx, user, id, have, "");
       }
-    });
+    }).catch(orConflict(SAME));
     return { saved: rows.length };
   },
   "PATCH stock/materials/:id": async ({ request, id, user, db }) => {
     only(user, "admin", "accounts");
     const b = await read(request, materialIn.partial().refine((v) => Object.keys(v).length > 0, "nothing to change"));
-    await db(async (tx) => must((await tx`update materials set ${tx(b)} where id = ${id} returning id`)[0], "material")).catch(orConflict("Another material already has this name."));
+    await db(async (tx) => must((await tx`update materials set ${tx(b)} where id = ${id} returning id`)[0], "material")).catch(orConflict(SAME));
     return { ok: true };
   },
   "GET stock/materials/:id": ({ id, user, db }) => { only(user, "admin", "accounts"); return db((tx) => tx`select v.id::float8, v.qty::float8, v.why, v.about, v.at, u.name as by from stock_moves v join users u on u.id = v.by_user where v.material_id = ${id} order by v.id desc limit 100`); },

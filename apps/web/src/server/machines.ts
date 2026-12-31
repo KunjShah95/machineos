@@ -19,7 +19,7 @@ const row = z.object({ serial: z.string().trim().min(1).max(80), model: z.string
 const roles = ["admin", "sales", "service"] as const;
 /** A machine without a customer yet is the office's to sort out. */
 const sees = (tx: Tx, user: User) => (user.role === "admin" ? tx`true` : user.role === "sales" ? tx`(m.customer_id is null or ${seesCustomer(tx, user)})` : tx`(${seesCustomer(tx, user)} or exists (select 1 from tasks k where k.machine_id = m.id and k.assignee_id = ${user.id}))`);
-const cols = (tx: Tx) => tx`m.id, m.serial, m.model, m.customer_id, m.quote_id, m.installed_on::text, m.warranty_until::text, m.service_months, m.next_service_on::text, m.active, c.name as customer, c.company, c.city,
+const cols = (tx: Tx) => tx`m.id, m.serial, m.model, m.customer_id, m.quote_id, m.installed_on::text, m.warranty_until::text, m.service_months, m.next_service_on::text, m.active, c.name as customer, c.company, c.city, (select o.number from orders o where o.quote_id = m.quote_id) as batch,
   (select count(*)::int from tasks k where k.machine_id = m.id and k.stage <> 'done') as open`;
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const pageLink = (token: string) => `${env.siteUrl}/m?t=${token}`;
@@ -46,7 +46,7 @@ export const machineRoutes: Record<string, Handler> = {
   "GET machines": ({ user, db, query }) => {
     only(user, ...roles);
     const q = (query.get("q") ?? "").trim();
-    return db((tx) => tx`select ${cols(tx)} from machines m left join customers c on c.id = m.customer_id where m.active and ${sees(tx, user)} and position(lower(${q}) in lower(concat_ws(' ', m.serial, m.model, c.name, c.company, c.city))) > 0
+    return db((tx) => tx`select ${cols(tx)} from machines m left join customers c on c.id = m.customer_id where m.active and ${sees(tx, user)} and position(lower(${q}) in lower(concat_ws(' ', m.serial, m.model, c.name, c.company, c.city, (select o.number from orders o where o.quote_id = m.quote_id)))) > 0
       order by m.next_service_on nulls last, m.created_at desc limit 500`);
   },
   "GET machines/:id": ({ id, user, db }) => {

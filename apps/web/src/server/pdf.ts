@@ -6,8 +6,9 @@ import { inWords, lineGst, lineTaxable, states, withCharges, type Charge, type L
 import { cellText, type Report } from "./report.ts";
 
 export type Seller = { legal_name: string; address: string; gstin: string; state_code: string; bank: string; terms: string; lut_no?: string; upi?: string; logo?: Buffer | null };
-export type Buyer = { name: string; company: string; address: string; city: string; phone: string | null; gstin: string; state_code: string };
-type Style = { size?: number; bold?: boolean; color?: string; right?: boolean };
+export type Buyer = { name: string; company: string; address: string; city: string; phone: string | null; gstin: string; state_code: string; email?: string; designation?: string };
+type Style = { size?: number; bold?: boolean; color?: string; right?: boolean; step?: number };
+type Face = "Hind" | "HindVadodara" | "Times";
 type Col = { label: string; w: number; right?: boolean };
 
 const INK = "#12161f", SOFT = "#5b6472", BLUE = "#1b3fd6", RED = "#b3261e", LINE = "#d9dee6", PALE = "#f1f4f9";
@@ -20,15 +21,25 @@ const signed = (paise: number) => `${paise < 0 ? "-" : "+"} ${money(Math.abs(pai
 export const longDay = (d: string | Date) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 const stateName = (code: string) => (code ? `${states[code]} (${code})` : "");
 
-class Sheet {
+export class Sheet {
   doc = new PDFDocument({ size: "A4", margin: 0, bufferPages: true, font: font("Hind-Regular") });
   y = 40;
-  private use(gujarati: boolean, s: Style) {
-    return this.doc.font(font(`${gujarati ? "HindVadodara" : "Hind"}-${s.bold ? "SemiBold" : "Regular"}`)).fontSize(s.size ?? 9.5);
+  private serif: boolean;
+  /** `serif` sets English in Times. Hindi, Gujarati and ₹ still come from Hind. */
+  constructor(serif = false) { this.serif = serif; }
+  private use(face: Face, s: Style) {
+    const name = face === "Times" ? (s.bold ? "Times-Bold" : "Times-Roman") : font(`${face}-${s.bold ? "SemiBold" : "Regular"}`);
+    return this.doc.font(name).fontSize(s.size ?? 9.5);
   }
   /** Each font covers one Indian script, so a line is drawn in pieces. */
-  private pieces(text: string) { return text.split(/([\u0A80-\u0AFF][\u0A80-\u0AFF\u200c\u200d]*)/).filter(Boolean).map((t) => ({ t, gu: /[\u0A80-\u0AFF]/.test(t) })); }
-  private measure(text: string, s: Style) { return this.pieces(text).reduce((n, p) => n + this.use(p.gu, s).widthOfString(p.t, { lineBreak: false }), 0); }
+  private pieces(text: string): { t: string; face: Face }[] {
+    return text.split(/([\u0A80-\u0AFF][\u0A80-\u0AFF\u200c\u200d]*)/).filter(Boolean).flatMap((t): { t: string; face: Face }[] => {
+      if (/[\u0A80-\u0AFF]/.test(t)) return [{ t, face: "HindVadodara" }];
+      if (!this.serif) return [{ t, face: "Hind" }];
+      return t.split(/([\x20-\x7E\xA0-\xFF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026]+)/).map((p, i) => ({ t: p, face: i % 2 ? "Times" as const : "Hind" as const })).filter((p) => p.t);
+    });
+  }
+  measure(text: string, s: Style) { return this.pieces(text).reduce((n, p) => n + this.use(p.face, s).widthOfString(p.t, { lineBreak: false }), 0); }
   wrap(text: string, w: number, s: Style = {}) {
     const lines: string[] = [];
     for (const part of text.replace(/\r/g, "").split("\n")) {
@@ -50,12 +61,12 @@ class Sheet {
   }
   /** Draws wrapped text and returns its height. */
   text(text: string, x: number, y: number, w: number, s: Style = {}) {
-    const step = (s.size ?? 9.5) * 1.45;
+    const step = s.step ?? (s.size ?? 9.5) * 1.45;
     const lines = this.wrap(text, w, s);
     lines.forEach((line, i) => {
       let at = s.right ? x + w - this.measure(line, s) : x;
       for (const p of this.pieces(line)) {
-        this.use(p.gu, s).fillColor(s.color ?? INK).text(p.t, at, y + i * step, { lineBreak: false });
+        this.use(p.face, s).fillColor(s.color ?? INK).text(p.t, at, y + i * step + (this.serif ? (s.size ?? 9.5) * 0.93 : 0), { lineBreak: false, ...(this.serif && { baseline: "alphabetic" }) }); // two typefaces on a line share a baseline
         at += this.doc.widthOfString(p.t, { lineBreak: false });
       }
     });
@@ -101,9 +112,10 @@ class Sheet {
     for (let r = 0; r < code.size; r++) for (let c = 0; c < code.size; c++) if (code.data[r * code.size + c]) this.doc.rect(x + c * dot, y + r * dot, dot + 0.05, dot + 0.05);
     this.doc.fill("#000000");
   }
-  finish(foot: string): Promise<Buffer> {
+  /** `quiet` leaves the foot off when there is only one page. */
+  finish(foot: string, quiet = false): Promise<Buffer> {
     const { count } = this.doc.bufferedPageRange();
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count && !(quiet && count === 1); i++) {
       this.doc.switchToPage(i);
       const from = this.starts.filter((s) => s <= i).at(-1)!, to = this.starts.find((s) => s > i) ?? count;
       this.text(foot, LEFT, 806, 380, { size: 8, color: SOFT });
@@ -253,7 +265,7 @@ export async function cardsPdf(company: string, cards: Card[]) {
     y += s.text(c.name, LEFT, y, 380, { size: 13, bold: true });
     if (c.about) y += s.text(s.wrap(c.about, 380).slice(0, 3).join("\n"), LEFT, y, 380);
     y += s.text([`Quantity: ${pieces(c)}`, c.serial && `Serial: ${c.serial}`].filter(Boolean).join("  ·  "), LEFT, y + 2, 380, { size: 11, bold: true }) + 2;
-    s.text([c.order ? `Order ${c.order}` : "For stock", c.due_on && `Finish by ${longDay(c.due_on)}`].filter(Boolean).join("  ·  "), LEFT, y, 380);
+    s.text([c.order ? `Batch ${c.order}` : "For stock", c.due_on && `Finish by ${longDay(c.due_on)}`].filter(Boolean).join("  ·  "), LEFT, y, 380);
     s.text("Scan to start or finish a step", LEFT + WIDE - 118, top + 121, 118, { size: 7.5, color: SOFT });
     const rows = c.steps.slice(0, 12), h = Math.min(24, 240 / rows.length), from = top + 138, half = rows.length > 6 ? Math.ceil(rows.length / 2) : rows.length;
     s.doc.lineWidth(0.7);

@@ -15,7 +15,8 @@ const title = "text-xl font-semibold";
 /** Any picture becomes a small JPEG on white, which every PDF reader can show. */
 async function shrink(file: File) {
   const picture = await createImageBitmap(file);
-  const scale = Math.min(1, 640 / picture.width, 320 / picture.height);
+  const wide = picture.width / picture.height >= 4 ? 1600 : 640; // a full letterhead has small print
+  const scale = Math.min(1, wide / picture.width, 320 / picture.height);
   const canvas = Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.round(picture.width * scale)), height: Math.max(1, Math.round(picture.height * scale)) });
   const pen = canvas.getContext("2d")!;
   pen.fillStyle = "white";
@@ -41,7 +42,7 @@ export function LogoCard() {
   });
   return <>
     <h2 className={title}>{t("Logo")}</h2>
-    <p className="mt-2 text-ink-soft">{t("It prints at the top of every quotation, invoice and receipt.")}</p>
+    <p className="mt-2 text-ink-soft">{t("It prints at the top of every quotation, invoice and receipt.")} {t("A full letterhead works too. Make it at least 1000 pixels wide, and it fills the top of your quotations.")}</p>
     {/* eslint-disable-next-line @next/next/no-img-element -- private picture behind the sign-in */}
     {info.data?.has_logo && <img src={`/api/business/logo?${state.at ?? ""}`} alt={t("Your logo")} className="mt-4 max-h-20 max-w-60 rounded-label border border-line bg-white p-2" />}
     <Problem>{state.error && t(state.error)}</Problem>

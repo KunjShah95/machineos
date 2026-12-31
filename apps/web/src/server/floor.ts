@@ -35,9 +35,13 @@ async function makeCards(tx: Tx, user: User, n: NewCards) {
   const steps = (p?.job_steps as string[] | null)?.length ? p.job_steps as string[] : await companySteps(tx);
   const count = n.each ? n.qty : 1, names = n.serial_from ? serials(n.serial_from, count) : [];
   if (names.length && (await tx`select 1 from machines where serial = any(${names}::text[])`).length) throw new HttpError(409, "One of these serial numbers is already used.");
+  // An order is one batch, and it can hold many kinds of machine. Its cards count on through the whole order: 0036/001, 0036/002. A cancelled number is never used again.
+  // The order's row is locked by now, so two people can't get the same number.
+  const [batch] = n.order_id ? await tx`select o.number, (select count(*)::int from jobs j where j.order_id = o.id) as cards from orders o where o.id = ${n.order_id}` : [];
   const ids: string[] = [];
   for (let i = 0; i < count; i++) {
-    const [j] = await tx`insert into jobs ${tx({ tenant_id: user.tenant_id, number: await nextNumber(tx, user, "JC"), order_id: n.order_id, line: n.line, product_id: n.product_id, name: n.name, about: n.about, unit: n.unit || "Nos", qty: n.each ? 1 : n.qty, serial: names[i] ?? "", due_on: n.due_on, created_by: user.id })} returning id`;
+    const number = batch ? `${batch.number}/${String(batch.cards + i + 1).padStart(3, "0")}` : await nextNumber(tx, user, "JC");
+    const [j] = await tx`insert into jobs ${tx({ tenant_id: user.tenant_id, number, order_id: n.order_id, line: n.line, product_id: n.product_id, name: n.name, about: n.about, unit: n.unit || "Nos", qty: n.each ? 1 : n.qty, serial: names[i] ?? "", due_on: n.due_on, created_by: user.id })} returning id`;
     await tx`insert into job_steps ${tx(steps.map((name, position) => ({ tenant_id: user.tenant_id, job_id: j.id, position, name })))}`;
     ids.push(j.id);
   }

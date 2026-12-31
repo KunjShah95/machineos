@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useState } from "react";
+import { Fragment, useDeferredValue, useState } from "react";
 import { Plus, Trash, WhatsappLogo } from "@phosphor-icons/react";
 import { api, dayOf, useApi, when } from "@/lib/crm";
 import { useT, type T } from "@/lib/i18n";
@@ -8,8 +8,9 @@ import { Dialog, Field, field, PageHead, primary, Problem, quiet, Saver, SearchF
 import { act, card, Empty, Figures, Pill, Ready } from "./bits";
 import { ChartCard, Rows, shorten } from "./charts";
 import { ask } from "../crm/confirm";
+import { materialStages, stageKeys, type MaterialStage } from "@/lib/materials";
 
-type Material = { id: string; name: string; unit: string; min_level: number; supplier: string; supplier_phone: string | null; have: number; need: number; coming: number };
+type Material = { id: string; code: string; stage: MaterialStage; name: string; unit: string; min_level: number; supplier: string; supplier_phone: string | null; have: number; need: number; coming: number };
 type Recipe = { id: string; name: string; parts: { material_id: string; qty: number }[] };
 type Goods = { id: string; name: string; unit: string; track: boolean; have: number; making: number };
 type Line = { material_id: string; name: string; unit: string; qty: number };
@@ -29,6 +30,7 @@ export function Stock() {
   const [counting, setCounting] = useState<Goods>();
   const [tab, setTab] = useState("stock");
   const [search, setSearch] = useState("");
+  const [stage, setStage] = useState<MaterialStage | "">("");
   const q = useDeferredValue(search.trim().toLowerCase());
   const [open, setOpen] = useState<Material | null>(null);
   const [recipe, setRecipe] = useState<Recipe | null>(null);
@@ -47,7 +49,7 @@ export function Stock() {
         const toBuy = all.filter((m) => short(m) > 0).length;
         const incoming = all.filter((m) => m.coming > 0).length;
         const openOrders = orders.data?.filter((o) => o.status === "ordered").length ?? 0;
-        const materials = all.filter((m) => !q || `${m.name} ${m.supplier}`.toLowerCase().includes(q));
+        const materials = all.filter((m) => (!stage || m.stage === stage) && (!q || `${m.code} ${m.name} ${m.supplier}`.toLowerCase().includes(q))).sort((a, b) => stageKeys.indexOf(a.stage) - stageKeys.indexOf(b.stage));
         const buyList = all.filter((m) => short(m) > 0).sort((a, b) => short(b) - short(a)).slice(0, 8).map((m) => ({ label: shorten(m.name, 16), value: short(m), note: `${n(m.have)} ${m.unit} ${t("in store")}` }));
         return <div className="max-w-[88rem] space-y-5 p-4 lg:p-6">
           <Figures items={[
@@ -57,12 +59,14 @@ export function Stock() {
             [t("Supplier orders"), String(openOrders)],
           ]} />
           <div className="overflow-x-auto"><Tabs value={tab} onChange={setTab} options={[["stock", t("Material"), all.length], ["recipes", t("What each product uses"), recipes.data?.length ?? 0], ["goods", t("Finished goods"), goods.data?.filter((p) => p.track).length ?? 0], ["orders", t("Supplier orders"), openOrders]]} /></div>
-          {tab === "stock" && <>{buyList.length > 0 && <ChartCard title={t("What to buy")} note={t("Shortages against the lowest level, largest first.")}><Rows data={buyList} format={n} labelWidth={140} /></ChartCard>}<div className={`${card} overflow-x-auto`}>{materials.length ? <table className="w-full text-left"><thead className="bg-cloth/45 text-sm text-ink-soft"><tr>{["Material", "In store", "Open orders need", "Coming", "To buy"].map((h, i) => <th key={h} className={`px-4 py-3 font-medium ${i === 2 || i === 3 ? "hidden text-right sm:table-cell" : i ? "text-right" : "sm:pl-5"}`}>{t(h)}</th>)}</tr></thead>
-            <tbody className="divide-y divide-line border-t border-line">{materials.map((m) => <tr key={m.id} className="transition-colors duration-150 hover:bg-cloth/70">
-              <td className="px-4 py-2.5 sm:pl-5"><button type="button" onClick={() => setOpen(m)} className="min-h-11 text-left"><strong className="block font-semibold text-ink underline-offset-4 hover:underline">{m.name}</strong><span className="text-[0.9375rem] text-ink-soft">{m.supplier}</span></button></td>
+          {tab === "stock" && <>{buyList.length > 0 && <ChartCard title={t("What to buy")} note={t("Shortages against the lowest level, largest first.")}><Rows data={buyList} format={n} labelWidth={140} /></ChartCard>}
+            <div className="overflow-x-auto"><Tabs value={stage || "all"} onChange={(v) => setStage(v === "all" ? "" : v as MaterialStage)} options={[["all", t("All"), all.length], ...stageKeys.map((k) => [k, t(materialStages[k].label), all.filter((m) => m.stage === k).length] as [string, string, number])]} /></div>
+            <div className={`${card} overflow-x-auto`}>{materials.length ? <table className="w-full text-left"><thead className="bg-cloth/45 text-sm text-ink-soft"><tr>{["Material", "In store", "Open orders need", "Coming", "To buy"].map((h, i) => <th key={h} className={`px-4 py-3 font-medium ${i === 2 || i === 3 ? "hidden text-right sm:table-cell" : i ? "text-right" : "sm:pl-5"}`}>{t(h)}</th>)}</tr></thead>
+            <tbody className="divide-y divide-line border-t border-line">{materials.map((m, i) => <Fragment key={m.id}>{m.stage !== materials[i - 1]?.stage && <tr className="bg-cloth/45"><th colSpan={5} scope="colgroup" className="px-4 py-2 text-left font-semibold sm:pl-5">{t(materialStages[m.stage].label)}</th></tr>}<tr className="transition-colors duration-150 hover:bg-cloth/70">
+              <td className="px-4 py-2.5 sm:pl-5"><button type="button" onClick={() => setOpen(m)} className="min-h-11 text-left"><strong className="block font-semibold text-ink underline-offset-4 hover:underline">{m.name}</strong><span className="text-[0.9375rem] text-ink-soft">{[m.code, m.supplier].filter(Boolean).join(", ")}</span></button></td>
               <td className={`type-data px-4 text-right font-semibold ${m.have < 0 ? "text-block" : ""}`}>{n(m.have)} {m.unit}</td><td className="type-data hidden px-4 text-right sm:table-cell">{n(m.need)}</td><td className="type-data hidden px-4 text-right sm:table-cell">{n(m.coming)}</td>
-              <td className="px-4 text-right">{short(m) ? <Pill tone="bad">{n(short(m))} {m.unit}</Pill> : <span className="font-medium text-ok">{t("Enough")}</span>}</td></tr>)}</tbody></table> : <Empty>{q ? <span className="space-y-2"><span className="block">{t("No materials match that search.")}</span><button type="button" onClick={() => setSearch("")} className="font-semibold text-thread hover:underline">{t("Clear search")}</button></span> : t("Add your raw material first. Then set what each product uses, and the app shows what to buy.")}</Empty>}</div></>}
-          {tab === "recipes" && <Ready from={recipes}>{(list) => <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-line">{list.map((r) => <li key={r.id} className="flex items-center gap-4 px-4 py-3 sm:px-5"><span className="min-w-0 flex-1"><strong className="block font-semibold">{r.name}</strong><span className="block text-ink-soft">{r.parts.map((p) => { const m = all.find((x) => x.id === p.material_id); return m && `${n(p.qty)} ${m.unit} ${m.name}`; }).filter(Boolean).join(", ") || t("Not set. Its orders don't count as needed.")}</span></span><button type="button" disabled={!all.length} className={quiet} onClick={() => setRecipe(r)}>{t("Edit")}</button></li>)}</ul> : <Empty>{t("No machines or parts yet.")}</Empty>}</div>}</Ready>}
+              <td className="px-4 text-right">{short(m) ? <Pill tone="bad">{n(short(m))} {m.unit}</Pill> : <span className="font-medium text-ok">{t("Enough")}</span>}</td></tr></Fragment>)}</tbody></table> : <Empty>{q || stage ? <span className="space-y-2"><span className="block">{t("No materials match that search.")}</span><button type="button" onClick={() => { setSearch(""); setStage(""); }} className="font-semibold text-thread hover:underline">{t("Clear search")}</button></span> : t("Add your raw material first. Then set what each product uses, and the app shows what to buy.")}</Empty>}</div></>}
+          {tab === "recipes" && <Ready from={recipes}>{(list) => <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-line">{list.map((r) => <li key={r.id} className="flex items-center gap-4 px-4 py-3 sm:px-5"><span className="min-w-0 flex-1"><strong className="block font-semibold">{r.name}</strong>{r.parts.length ? stageKeys.map((k) => { const used = r.parts.flatMap((p) => { const m = all.find((x) => x.id === p.material_id); return m?.stage === k ? [`${n(p.qty)} ${m.unit} ${m.name}`] : []; }); return used.length > 0 && <span key={k} className="block text-ink-soft"><span className="font-medium">{t(materialStages[k].label)}:</span> {used.join(", ")}</span>; }) : <span className="block text-ink-soft">{t("Not set. Its orders don't count as needed.")}</span>}</span><button type="button" disabled={!all.length} className={quiet} onClick={() => setRecipe(r)}>{t("Edit")}</button></li>)}</ul> : <Empty>{t("No machines or parts yet.")}</Empty>}</div>}</Ready>}
           {tab === "goods" && <Ready from={goods}>{(list) => <div className="space-y-3"><p className="text-ink-soft">{t("Count the products you keep ready to sell. A direct sale or a load takes them out, and a finished job card for stock puts them in.")}</p><div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-line">{list.map((p) => <li key={p.id} className="flex items-center gap-4 px-4 py-3 sm:px-5"><span className="min-w-0 flex-1"><strong className="block font-semibold">{p.name}</strong><span className="text-ink-soft">{p.making ? t("{n} being made", { n: n(p.making) }) : !p.track && t("Not counted")}</span></span>{p.track && <span className={`type-data text-lg font-semibold ${p.have < 0 ? "text-block" : ""}`}>{n(p.have)} {t(p.unit)}</span>}<button type="button" className={p.track ? quiet : soft} onClick={() => setCounting(p)}>{t(p.track ? "Count" : "Start counting")}</button></li>)}</ul> : <Empty>{t("No machines or parts yet.")}</Empty>}</div></div>}</Ready>}
           {tab === "orders" && <Ready from={orders}>{(list) => <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-line">{list.map((o) => <SupplierRow key={o.id} o={o} refresh={refresh} />)}</ul> : <Empty>{t("No orders to suppliers yet.")}</Empty>}</div>}</Ready>}
         </div>;
@@ -81,22 +85,23 @@ function MaterialFields({ m }: { m?: Material }) {
   const t = useT();
   return <>
     <Field label={t("Name")}><input name="name" required maxLength={200} defaultValue={m?.name} className={field} /></Field>
-    <div className="grid grid-cols-2 gap-4"><Field label={t("Unit (kg, piece, metre)")}><input name="unit" required maxLength={20} defaultValue={m?.unit} className={field} /></Field><Field label={t("Lowest level")}><input name="min" {...decimal} defaultValue={m?.min_level ?? ""} className={field} /></Field>
+    <div className="grid grid-cols-2 gap-4"><Field label={t("Stage")}><select name="stage" defaultValue={m?.stage ?? "raw"} className={field}>{stageKeys.map((k) => <option key={k} value={k}>{t(materialStages[k].label)}</option>)}</select></Field><Field label={t("Material ID (empty makes one)")}><input name="code" maxLength={40} required={!!m?.code} defaultValue={m?.code} className={field} /></Field>
+      <Field label={t("Unit (kg, piece, metre)")}><input name="unit" required maxLength={20} defaultValue={m?.unit} className={field} /></Field><Field label={t("Lowest level")}><input name="min" {...decimal} defaultValue={m?.min_level ?? ""} className={field} /></Field>
       <Field label={t("Supplier")}><input name="supplier" maxLength={200} defaultValue={m?.supplier} className={field} /></Field><Field label={t("Supplier's phone")}><input name="phone" type="tel" maxLength={20} defaultValue={m?.supplier_phone ?? ""} className={field} /></Field></div>
   </>;
 }
-const toMaterial = (v: Record<string, string>) => ({ name: v.name, unit: v.unit, min_level: number(v.min), supplier: v.supplier, supplier_phone: v.phone });
+const toMaterial = (v: Record<string, string>) => ({ code: v.code, stage: v.stage, name: v.name, unit: v.unit, min_level: number(v.min), supplier: v.supplier, supplier_phone: v.phone });
 
 function AddMaterial({ onDone }: { onDone: () => void }) {
   const t = useT();
   const [text, setText] = useState("");
   const rows = text.split(/\r?\n/).filter((r) => r.trim()).map((r) => r.split("\t").map((c) => c.trim())).filter((c, i) => i || !/^(material )?name$/i.test(c[0]))
-    .map(([name = "", unit = "", have = "", min = "", supplier = "", supplier_phone = ""]) => ({ name, unit, have: number(have), min_level: number(min), supplier, supplier_phone }));
-  const bad = rows.find((r) => !r.name || !r.unit || !(r.have >= 0) || !(r.min_level >= 0));
+    .map(([name = "", unit = "", have = "", min = "", supplier = "", supplier_phone = "", stage = "", code = ""]) => ({ name, unit, have: number(have), min_level: number(min), supplier, supplier_phone, code, ...(stage && { stage: stageKeys.find((k) => [k, materialStages[k].label, t(materialStages[k].label)].some((w) => w.toLowerCase() === stage.toLowerCase())) ?? null }) }));
+  const bad = rows.find((r) => r.stage === null || !r.name || !r.unit || !(r.have >= 0) || !(r.min_level >= 0));
   return <>
     <Saver submit={t("Save")} after={onDone} save={(v) => api("stock/materials", "POST", [{ ...toMaterial(v), have: number(v.have) }])}><MaterialFields /><Field label={t("In store now")}><input name="have" required {...decimal} className={field} /></Field></Saver>
     <details className="mt-6"><summary className="min-h-11 cursor-pointer py-2 font-medium">{t("Paste a list from Excel")}</summary>
-      <Field label={t("Columns in this order: name, unit, in store now, lowest level, supplier, supplier's phone")}><textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} className={field} /></Field>
+      <Field label={t("Columns in this order: name, unit, in store now, lowest level, supplier, supplier's phone, stage, material ID")}><textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} className={field} /></Field>
       <Problem>{bad && `${t("Check this row:")} ${[bad.name, bad.unit].filter(Boolean).join(", ")}`}</Problem>
       <button type="button" disabled={!rows.length || !!bad} className={`${soft} mt-3`} onClick={() => act(() => api("stock/materials", "POST", rows).then(onDone), "Saved", t)}>{t("Save {n} rows", { n: rows.length })}</button></details>
   </>;

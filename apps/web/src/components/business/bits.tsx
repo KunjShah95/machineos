@@ -8,7 +8,7 @@ import type { Terms } from "@/lib/po";
 import { Loading, Problem } from "../crm/parts";
 import { toast } from "../crm/toast";
 
-export type Product = { id: string; name: string; unit: string; about: string; hsn: string; price: number; cost?: number; gst_pct: number; extra: Record<string, string> };
+export type Product = { id: string; name: string; category: string; price_from: string | null; next_price: { price: number; from_on: string } | null; unit: string; about: string; hsn: string; price: number; cost?: number; gst_pct: number; extra: Record<string, string> };
 export type Company = { legal_name: string; address: string; gstin: string; state_code: string; bank: string; terms: string; upi: string; lut_no: string; min_margin: number; closed_through: string | null; has_logo: boolean };
 export type Party = { name: string; company: string; address: string; city: string; phone: string | null; gstin: string; state_code: string };
 export type Quotation = {

@@ -36,7 +36,7 @@ export function LoadPage({ id }: { id: string }) {
   const t = useT();
   const load = useApi<Load>(`dispatches/${id}`, 8000);
   return <Ready from={load}>{(l) => <>
-    <PageHead title={l.number}><Link href={`/orders?o=${l.order_id}`} transitionTypes={["nav-back"]} className={quiet}><ArrowLeft size={20} aria-hidden="true" />{t("Order")} {l.order_number}</Link></PageHead>
+    <PageHead title={l.number}><Link href={`/orders?o=${l.order_id}`} transitionTypes={["nav-back"]} className={quiet}><ArrowLeft size={20} aria-hidden="true" />{t("Batch")} {l.order_number}</Link></PageHead>
     <div className="max-w-2xl space-y-4 p-4 lg:p-6">
       <div><h2 className="text-xl font-semibold">{l.customer}</h2><p className="text-ink-soft">{[l.company, l.ship_city || l.city].filter(Boolean).join(", ")}</p></div>
       {l.sent_at ? <Gone l={l} refresh={() => load.mutate()} /> : <Loading l={l} refresh={() => load.mutate()} />}

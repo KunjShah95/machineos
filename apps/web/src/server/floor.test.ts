@@ -53,7 +53,7 @@ it("runs an order from cards to the truck", async () => {
   const first = await step({ action: "start", step: 0 });
   assert.deepEqual([first.status, first.data.worker, first.data.job.steps[0].started], [200, "Ramesh", true]);
   const now = await ok("sales", "GET", `orders/${o.id}`);
-  assert.deepEqual([now.stage, now.events[0].note.startsWith("Job card JC/")], ["making", true]);
+  assert.deepEqual([now.stage, now.events[0].note.startsWith("Job card QT/")], ["making", true]);
   assert.equal((await ok("admin", "GET", "stock"))[0].have, 980); // both machines' steel, once
   assert.equal((await step({ action: "problem", note: "Motor is missing" })).status, 200);
   assert.ok((await ok("admin", "GET", "notices")).items.some((n: Row) => n.kind === "job_problem" && n.id === one.id));
@@ -93,6 +93,20 @@ it("runs an order from cards to the truck", async () => {
   const put = await ok("admin", "GET", `machines/${machine.id}`);
   assert.equal(put.installed_on, day(0));
   assert.ok(put.warranty_until > day(360) && put.warranty_until < day(370));
+});
+it("treats an order as one batch, with one run of card numbers for all its machines", async () => {
+  const line = (name: string, qty: number) => ({ product_id: null, name, hsn: "8452", qty, price: 100000, gst_pct: 18, discount_pct: 0 });
+  const q = await ok("sales", "POST", "quotes", { customer_id: customer, export: false, notes: "", valid_until: day(10), lines: [line("ST 502 HD", 2), line("ST 602 HR", 1)] });
+  for (const status of ["sent", "accepted"]) await ok("sales", "POST", `quotes/${q.id}/status`, { status });
+  const o = (await ok("sales", "GET", "orders")).find((x: Row) => x.quote_id === q.id), add = (n: number, qty: number, serial_from: string) => ok("sales", "POST", `orders/${o.id}/jobs`, { line: n, qty, each: true, serial_from });
+  await add(0, 2, "BT-01"); await add(1, 1, "BT-09");
+  const cards = async () => (await ok("sales", "GET", `orders/${o.id}`)).jobs as { id: string; number: string; line: number }[];
+  assert.deepEqual((await cards()).map((j) => [j.number, j.line]), [[`${o.number}/001`, 0], [`${o.number}/002`, 0], [`${o.number}/003`, 1]]);
+  await ok("admin", "POST", `jobs/${(await cards())[2].id}/cancel`);
+  await add(1, 1, "BT-10");
+  assert.deepEqual((await cards()).map((j) => j.number.slice(-3)), ["001", "002", "004"]);
+  const m = await ok("admin", "POST", "machines", { serial: "BT-77", model: "ST 602 HR", customer_id: customer, quote_id: q.id });
+  assert.deepEqual((await ok("admin", "GET", `machines?q=${o.number}`)).map((x: Row) => [x.id, x.batch]), [[m.id, o.number]]);
 });
 it("makes goods for stock, and sends them from stock", async () => {
   const job = (await ok("sales", "POST", "jobs", { product_id: product, qty: 10, each: false, serial_from: "" })).id;

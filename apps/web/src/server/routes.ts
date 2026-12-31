@@ -26,6 +26,7 @@ import { machineRoutes, publicMachine, requestService } from "./machines.ts";
 import { orderRoutes, publicOrder } from "./orders.ts";
 import { poRoutes } from "./po.ts";
 import { stockRoutes } from "./stock.ts";
+import { GSTIN, states } from "../lib/money.ts";
 import { extraIn, type Handler, must, orConflict, read } from "./http.ts";
 import { hashPassword, HttpError, seal, sha256 } from "./security.ts";
 import { INLINE, load, readUpload, remove, save } from "./storage.ts";
@@ -41,6 +42,8 @@ const taskStage = z.enum(["todo", "doing", "waiting", "done"]);
 const customerStage = z.enum(["new", "qualified", "quoted", "follow_up", "won", "lost"]);
 
 const customerIn = z.object({
+  designation: z.string().trim().max(120), address: z.string().trim().max(2000), state_code: z.string().refine((v) => !v || v in states, "choose a state"),
+  gstin: z.string().trim().toUpperCase().refine((v) => !v || GSTIN.test(v), "this isn't a valid GSTIN"),
   name, company: text, email: text, city: text, notes: text, stage: customerStage,
   phone: z.string().max(30).nullable().transform(digits), owner_id: z.uuid().nullable(), extra: extraIn,
 }).partial();
@@ -151,6 +154,7 @@ const routes: Record<string, Handler> = {
   "POST customers": async ({ request, user, db }) => {
     only(user, "admin", "sales");
     const b = await read(request, customerIn.extend({ name }));
+    if (b.gstin) b.state_code = b.gstin.slice(0, 2);
     if (user.role === "sales") b.owner_id = user.id; // the person who adds a customer looks after them
     const [row] = await db((tx) => tx`insert into customers ${tx({ ...b, ...(b.extra && { extra: tx.json(b.extra) }), tenant_id: user.tenant_id })} returning id`)
       .catch(orConflict("Another customer already has this phone number."));
@@ -159,6 +163,7 @@ const routes: Record<string, Handler> = {
   "PATCH customers/:id": async ({ request, id, user, db }) => {
     only(user, "admin", "sales");
     const { extra, ...b } = await read(request, customerIn);
+    if (b.gstin) b.state_code = b.gstin.slice(0, 2);
     if (b.owner_id !== undefined) only(user, "admin");
     if (extra || Object.keys(b).length) {
       await db(async (tx) => {
